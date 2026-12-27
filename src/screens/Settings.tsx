@@ -1,11 +1,14 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate, useLocation as useRouterLocation } from 'react-router-dom'
-import { ArrowLeft, Filter, ChevronRight, MapPin, Layers, User, Music, Tag, Bookmark, Plus, X, Pencil, Sun, Moon, Check, Mail, Lock, Sparkles } from 'lucide-react'
+import { ArrowLeft, Filter, ChevronRight, MapPin, Layers, User, Music, Tag, Bookmark, Plus, X, Pencil, Sun, Moon, Check, Lock, Sparkles, Users as UsersIcon, KeyRound } from 'lucide-react'
 import { HRow, Sheet } from '../components/ui'
 import { PremiumThanks } from '../components/PremiumThanks'
 import { useTheme } from '../hooks/useTheme'
 import { useLocationFilter } from '../hooks/useLocationFilter'
-import { supabase } from '../lib/supabase'
+import { AccountCard } from '../components/AccountCard'
+import { useCurrentUser } from '../hooks/useCurrentUser'
+import { api } from '../lib/api'
+import { signedOut } from '../lib/session'
 import {
   useLocations, useServiceCategories, useWorshipLeaders, useCollections,
   useTagCategories, useTags, usePendingTags,
@@ -74,7 +77,7 @@ function DictEditorSheet({ dict, open, onClose }: { dict: DictConfig; open: bool
     switch (dict.key) {
       case 'locations': return locations
       case 'service_categories': return svcCats
-      case 'worship_leaders': return leaders.map(l => ({ ...l, sub: l.email ?? 'Gość — brak konta' }))
+      case 'worship_leaders': return leaders.map(l => ({ ...l, sub: l.auth_user_id ? 'Ma konto' : 'Gość — brak konta' }))
       case 'collections': return collections.map(c => ({ ...c, name: `${c.short_name} — ${c.name}` }))
       case 'tag_categories': return tagCats.map(c => ({ ...c, sub: c.user_editable ? 'edytowalna' : 'tylko odczyt' }))
       case 'tags': return tags.filter(t => !tagCatId || t.category_id === tagCatId)
@@ -213,7 +216,7 @@ function DictEditorSheet({ dict, open, onClose }: { dict: DictConfig; open: bool
                     <div style={{ fontSize: 14.5, fontWeight: 500, color: 'var(--text)' }}>{it.name}</div>
                     {it.sub && (
                       <div style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 2, display: 'flex', alignItems: 'center', gap: 4 }}>
-                        {dict.key === 'worship_leaders' && it.sub !== 'Gość — brak konta' && <Mail size={11} strokeWidth={1.7} />}
+                        {dict.key === 'worship_leaders' && it.sub !== 'Gość — brak konta' && <KeyRound size={11} strokeWidth={1.7} />}
                         {dict.key === 'tag_categories' && it.sub === 'tylko odczyt' && <Lock size={11} strokeWidth={1.7} />}
                         {it.sub}
                       </div>
@@ -398,6 +401,8 @@ export function Settings() {
   const locSectionRef = useRef<HTMLDivElement>(null)
   const [editor, setEditor] = useState<DictConfig | null>(null)
   const [premiumOpen, setPremiumOpen] = useState(false)
+  const [logoutError, setLogoutError] = useState(false)
+  const { user } = useCurrentUser()
 
   // Ponów intencję nawigacji przy KAŻDYM wejściu na ekran (routerLoc.key jest
   // unikatowy dla wpisu w historii). Inicjalizator useState czyta routerState
@@ -423,7 +428,8 @@ export function Settings() {
   const pendingCount = pendingTags.length
 
   const handleLogout = async () => {
-    await supabase.auth.signOut()
+    // Bez sieci ciasteczko zostaje ważne, więc nie udajemy, że wylogowanie się udało.
+    await api('logout', {}).then(signedOut, () => setLogoutError(true))
   }
 
   return (
@@ -465,6 +471,21 @@ export function Settings() {
               <ChevronRight size={16} strokeWidth={1.7} style={{ color: 'var(--text-3)' }} />
             </div>
 
+            {/* users — tylko administrator */}
+            {user?.isAdmin && (
+              <button className="card" style={{ width: '100%', textAlign: 'left', padding: 14, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }}
+                onClick={() => navigate('/users')}>
+                <div style={{ width: 38, height: 38, borderRadius: 'var(--r-md)', background: 'var(--accent-soft)', color: 'var(--accent)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+                  <UsersIcon size={19} strokeWidth={1.7} />
+                </div>
+                <div style={{ flex: 1 }}>
+                  <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--text)' }}>Użytkownicy</div>
+                  <div className="count-line">Zaproszenia, konta i dostęp</div>
+                </div>
+                <ChevronRight size={16} strokeWidth={1.7} style={{ color: 'var(--text-3)' }} />
+              </button>
+            )}
+
             {/* dictionaries */}
             <div className="t-label" style={{ marginBottom: 10 }}>Słowniki danych</div>
             <div className="card" style={{ overflow: 'hidden' }}>
@@ -485,9 +506,17 @@ export function Settings() {
               </div>
             </div>
 
+            <div className="t-label" style={{ margin: '22px 0 10px' }}>Twoje konto</div>
+            <AccountCard />
+
             <button className="btn btn-ghost btn-block" style={{ marginTop: 18 }} onClick={handleLogout}>
               Wyloguj się
             </button>
+            {logoutError && (
+              <p role="alert" style={{ color: 'var(--danger)', fontSize: 13, marginTop: 10, textAlign: 'center' }}>
+                Nie udało się wylogować. Sprawdź internet i spróbuj ponownie.
+              </p>
+            )}
           </>
         ) : (
           <>

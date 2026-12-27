@@ -8,8 +8,7 @@ import tailwindcss from '@tailwindcss/vite'
 const buildId = String(Date.now())
 
 // Emituje dist/version.json z tym samym buildId co wkompilowany __BUILD_ID__.
-// Plik ląduje w korzeniu dist → serwowany pod ${base}version.json, więc działa
-// zarówno dla produkcji (/song-steward/) jak i staging (/song-steward/staging/).
+// Plik ląduje w korzeniu dist i jest serwowany pod /version.json.
 function versionManifest(id: string): Plugin {
   return {
     name: 'ss-version-manifest',
@@ -20,10 +19,12 @@ function versionManifest(id: string): Plugin {
 }
 
 export default defineConfig({
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  base: (globalThis as any).process?.env?.VITE_BASE ?? '/song-steward/',
   define: {
     __BUILD_ID__: JSON.stringify(buildId),
+  },
+  // Lokalnie strona działa na porcie Vite, a logowanie i dane daje serwer z `npm run server`.
+  server: {
+    proxy: { '/api': 'http://localhost:3000', '/rest': 'http://localhost:3000' },
   },
   plugins: [
     react(),

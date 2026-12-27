@@ -23,32 +23,30 @@ Nazwa nawiązuje do biblijnej koncepcji *stewardship* — odpowiedzialnego zarz�
 | Styl | Tailwind CSS v4 + tokeny designu jako zmienne CSS (motyw jasny/ciemny) |
 | Cache / zapytania | TanStack Query (optymistyczne UI dla mutacji) |
 | Walidacja | zod (`src/lib/schemas.ts`) |
-| Baza danych | Supabase (PostgreSQL + Auth + RLS) |
-| Hosting | GitHub Pages (auto-deploy z `main` przez GitHub Actions) |
+| Serwer | Node 24 + Hono (`server/`): logowanie, użytkownicy, pliki strony |
+| Baza danych | PostgreSQL 18, zapytania przez PostgREST, RLS |
+| Hosting | Serwer domowy: Docker + Tailscale Funnel; obraz buduje GitHub Actions z `main` |
 | Ikony | Lucide React |
 | Drag & drop | @dnd-kit |
 
 **Zasady architektury:**
 - Prosta, płaska struktura folderów, minimalna liczba zależności
 - Każdy plik ma jeden, jasny cel
-- Hash routing (wymóg GitHub Pages — bez wyjątków)
-- Ciężkie obliczenia (statystyki, filtrowanie AND/NOT) docelowo jako funkcje SQL w Supabase
+- Hash routing (bez wyjątków)
+- Ciężkie obliczenia (statystyki, filtrowanie AND/NOT) docelowo jako funkcje SQL
 
 ---
 
-## 3. Schemat bazy danych (Supabase / PostgreSQL)
+## 3. Schemat bazy danych (PostgreSQL)
 
-Pliki w `supabase/`:
+Pliki w `db/migrations/` uruchamia po kolei `server/migrate.ts`:
 
 | Plik | Zawartość |
 |---|---|
-| `00_init.sql` | Bazowy schemat tabel (tylko DDL, bez danych słownikowych) |
-| `02_auth.sql` | Kolumny `auth_user_id`, `email` w `worship_leaders` + włączenie RLS i polityk |
-| `03_rpc.sql` | Funkcje statystyk `get_top_sung`, `get_never_sung` |
-| `04_service_time.sql` | Kolumna `services.start_time` + ograniczenia |
-| `05_backup_role.sql` | Rola tylko do odczytu `backup_ro` (backupy, diagnostyka) |
+| `001_app.sql` | Tabele pieśni i nabożeństw, funkcje statystyk `get_top_sung`, `get_never_sung` |
+| `002_auth.sql` | Schemat `auth` (użytkownicy, sesje, klucze, zaproszenia, kody), uprawnienia i RLS |
 
-> Uwaga: `00_init.sql` **nie zawiera** zmian z `02` i `04`. Odtwarzając bazę od zera, uruchom pliki po kolei.
+Folder `supabase/` opisuje starą bazę, zostawioną na wypadek powrotu.
 
 ### `collections` — Zbiory pieśni
 ```sql
@@ -105,11 +103,10 @@ id UUID PK, name TEXT NOT NULL UNIQUE, created_at TIMESTAMPTZ
 ### `worship_leaders` — Prowadzący muzykę
 ```sql
 id UUID PK, name TEXT NOT NULL,
-auth_user_id UUID → auth.users,   -- opcjonalne, aplikacja z niego nie korzysta
-email TEXT,                       -- po nim aplikacja łączy zalogowanego użytkownika z prowadzącym
+auth_user_id UUID UNIQUE → auth.users,   -- konto tej osoby; ustawia administrator
 created_at TIMESTAMPTZ
 ```
-Prowadzący bez emaila to „Gość — brak konta" (można go wybrać na nabożeństwie, ale nie loguje się).
+Prowadzący bez konta to „Gość — brak konta" (można go wybrać na nabożeństwie, ale nie loguje się).
 
 ### `services` — Nabożeństwa
 ```sql
@@ -145,10 +142,10 @@ added_at TIMESTAMPTZ
 ```
 song-steward/
 ├── src/
-│   ├── main.tsx              # Start: motyw, przekierowanie błędów auth, baner STAGING, UpdateBanner
+│   ├── main.tsx              # Start: motyw, UpdateBanner
 │   ├── router.tsx            # createHashRouter + ProtectedRoute
 │   ├── index.css             # Tokeny designu (OKLCH), motywy, style bazowe
-│   ├── screens/              # Dashboard, Songs, Services, Live, Settings, Moderation, Login
+│   ├── screens/              # Dashboard, Songs, Services, Live, Settings, Moderation, Login, Invite, Users
 │   ├── components/           # Layout, TabBar, SongOverlay, NewServiceSheet, NotesEditor,
 │   │   │                     # UpdateBanner, SyncIndicator, PremiumThanks, ProtectedRoute…
 │   │   └── ui/               # TagPill, SongCard, Sheet, LocationChip, TimePicker, Scrubber…
@@ -156,17 +153,24 @@ song-steward/
 │   ├── hooks/                # useLongPress, useLocationFilter, useTheme, useWakeLock,
 │   │                         # useNotesAutosave, useVersionCheck, useCurrentUser…
 │   └── lib/
-│       ├── supabase.ts       # Klient Supabase
+│       ├── db.ts             # Zapytania o dane (PostgREST przez nasz serwer)
+│       ├── api.ts            # Wywołania /api (logowanie, użytkownicy)
+│       ├── session.ts        # Kto jest zalogowany
 │       ├── types.ts          # Typy TypeScript (tabele + RPC)
 │       ├── schemas.ts        # Schematy zod
 │       └── queries/          # Zapytania i mutacje TanStack Query
-├── supabase/                 # Schemat i migracje SQL (patrz §3)
+├── server/                   # Serwer: sesje, klucze, Telegram, e-mail, użytkownicy, migracje
+├── db/migrations/            # Schemat i migracje SQL (patrz §3)
+├── deploy/                   # Pliki serwera domowego (compose, kopie, aktualizacje)
+├── tests/                    # Testy serwera na prawdziwej bazie
+├── moved/                    # Strona „nowy adres” dla GitHub Pages
+├── supabase/                 # Stara baza, tylko do wglądu
 ├── scripts/
 │   ├── backup.mjs            # npm run backup
 │   └── generate-icons.js     # Ikony PWA
 ├── design_handoff_song_steward/  # Specyfikacja designu + prototyp
 ├── public/                   # Ikony, manifest PWA
-├── .github/workflows/        # deploy.yml (main), deploy-staging.yml (staging)
+├── .github/workflows/        # release.yml (testy i obraz), moved.yml (stary adres)
 ├── backups/                  # Backupy bazy (gitignore)
 └── data/                     # Surowe dane i skrypty importu SongTreasures (gitignore)
 ```
@@ -254,9 +258,14 @@ song-steward/
 
 ### 5.8 Logowanie (`/login`)
 
-- Tylko na zaproszenie: `signInWithOtp` z `shouldCreateUser: false`. Nieznany adres → „Ten adres nie jest na liście zaproszonych…”.
-- Główna ścieżka to **8-cyfrowy kod z emaila** wpisywany w aplikacji (link z maila otwiera się w przeglądarce, nie w zainstalowanej PWA). Skróty do Gmaila/Outlooka.
-- Zalogowany użytkownik jest łączony z prowadzącym po `worship_leaders.email`.
+- Tylko na zaproszenie. Administrator tworzy osobę w Ustawieniach → Użytkownicy i wysyła jej jednorazowy link (`/#/invite/…`, 7 dni). Ten sam link odzyskuje utracony dostęp.
+- Trzy sposoby: **klucz dostępu** (Face ID, odcisk palca, PIN), **Telegram** (potwierdzenie w bocie z numerem widocznym na ekranie), **6-cyfrowy kod z e-maila** (10 minut, 5 prób). Telegram i e-mail pokazują się tylko, gdy są skonfigurowane na serwerze.
+- Przy kodzie z e-maila odpowiedź jest zawsze taka sama, żeby nie zdradzać, kto ma konto. Ekran przypomina o folderze ze spamem.
+- Własne sposoby logowania: Ustawienia → Twoje konto. Ostatniego nie da się usunąć.
+
+### 5.9 Użytkownicy (`/users`, tylko administrator)
+
+Zapraszanie, edycja (nazwa, e-mail, prowadzący), nowe zaproszenie, wylogowanie urządzeń, blokada (działa natychmiast) i usunięcie. Własnego konta administrator nie zablokuje ani nie usunie.
 
 ---
 
@@ -273,15 +282,9 @@ song-steward/
 
 ## 7. Konfiguracja środowiska
 
-### `.env.local` (lokalny, nigdy nie commitować)
-```
-VITE_SUPABASE_URL=...
-VITE_SUPABASE_ANON_KEY=...
-SUPABASE_DB_URL_RO=...      # tylko do backupu/diagnostyki, rola backup_ro
-```
+Zmienne środowiskowe serwera opisuje `server/config.ts`. Na serwerze domowym leżą w `~/song-steward/.env`, nigdy w repozytorium. Aplikacja w przeglądarce nie potrzebuje żadnych.
 
-### GitHub Actions
-Sekrety repozytorium: `VITE_SUPABASE_URL`, `VITE_SUPABASE_ANON_KEY`. `VITE_BASE` ustawia workflow (`/song-steward/` lub `/song-steward/staging/`).
+Lokalnie: `docker compose -f tests/docker-compose.yml up -d`, `npm run migrate`, `npm run server` i `npm run dev`.
 
 ---
 
@@ -309,26 +312,20 @@ node data/import-keys.mjs     # tonacje (original_key, minor)
 
 ## 9. Backup, migracje i deployment
 
-**Backup:** `npm run backup` → `backups/backup-RRRR-MM-DD-GGMM.sql` (pełny `pg_dump` schematu `public` z danymi). Wymaga Docker Desktop i `SUPABASE_DB_URL_RO`. Robiony przed każdą migracją.
+**Backup:** co noc i przed każdą nową wersją, 30 dni wstecz, w `~/song-steward/backups` na serwerze.
 
-**Migracje:** pliki `supabase/NN_nazwa.sql`, tylko addytywne, w jednej transakcji, uruchamiane ręcznie w Supabase Dashboard → SQL Editor. Po dodaniu tabeli z RLS trzeba ponownie uruchomić `05_backup_role.sql`.
+**Migracje:** nowy plik w `db/migrations/`, tylko addytywny. Uruchamia się sam przed startem nowej wersji, w jednej transakcji.
 
-**Deployment:**
-```
-git push origin main     →  GitHub Actions  →  gh-pages (root)       →  /song-steward/
-git push origin staging  →  GitHub Actions  →  gh-pages/staging/     →  /song-steward/staging/
-```
-Wersja staging pokazuje pasek „STAGING”. Szczegóły procesu: `CLAUDE.md`.
+**Deployment:** `git push origin main` → GitHub Actions (testy, obraz) → serwer pobiera obraz w ciągu dwóch minut. Szczegóły: `deploy/README.md`, proces: `CLAUDE.md`.
 
 ---
 
 ## 10. Bezpieczeństwo
 
-- Cała aplikacja za logowaniem (Supabase Auth, email OTP, tylko zaproszeni — konta zakłada administrator w Supabase).
-- **RLS włączone** na wszystkich tabelach: `authenticated` = pełny dostęp, `anon` = brak.
-- Brak ról — każdy zalogowany może wszystko (także moderację i słowniki).
-- Klucz anon jest publiczny (trafia do bundla) — dane chroni RLS.
-- Rola `backup_ro` ma wyłącznie odczyt (`pg_read_all_data`, transakcje read-only).
+- Cała aplikacja za logowaniem, tylko dla zaproszonych. Sesja to ciasteczko `HttpOnly`, w bazie leży tylko jego skrót.
+- Każdy zalogowany może wszystko w danych (także moderację i słowniki); kontami zarządza tylko administrator.
+- Z internetu widać wyłącznie `web`. PostgREST i baza stoją w sieci bez wyjścia na świat; przeglądarka nie dostaje żadnego klucza do bazy.
+- **RLS włączone** na wszystkich tabelach `public`; schemat `auth` jest niedostępny dla roli `authenticated`.
 
 ---
 

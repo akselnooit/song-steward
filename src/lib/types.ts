@@ -50,8 +50,8 @@ export interface ServiceCategory {
 export interface WorshipLeader {
   id: string
   name: string
+  /** Konto tej osoby; `null` = gość, może prowadzić nabożeństwo, ale się nie loguje. */
   auth_user_id: string | null
-  email: string | null
 }
 
 export interface Service {

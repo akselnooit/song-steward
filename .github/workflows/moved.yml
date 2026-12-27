@@ -1,0 +1,29 @@
+name: Strona o przeprowadzce
+
+# Pod starym adresem na GitHub Pages zostaje tylko informacja, gdzie jest aplikacja.
+on:
+  push:
+    branches: [main]
+    paths: [moved/**, .github/workflows/moved.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          cp -r moved /tmp/moved
+          git fetch origin gh-pages
+          git checkout -f gh-pages
+          git rm -rfq .
+          cp -r /tmp/moved/. .
+          touch .nojekyll
+          git add -A
+          git diff --staged --quiet || git commit -m "Song Steward przeniesiony na nowy adres"
+          git push origin gh-pages

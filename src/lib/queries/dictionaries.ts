@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { supabase } from '../supabase'
+import { db } from '../db'
 import { qk } from './keys'
 import type { Collection, Location, ServiceCategory, WorshipLeader, TagCategory, Tag } from '../types'
 
@@ -7,7 +7,7 @@ export function useCollections() {
   return useQuery({
     queryKey: qk.collections(),
     queryFn: async () => {
-      const { data, error } = await supabase.from('collections').select('id, name, short_name').order('name')
+      const { data, error } = await db.from('collections').select('id, name, short_name').order('name')
       if (error) throw error
       return data as Collection[]
     },
@@ -19,7 +19,7 @@ export function useLocations() {
   return useQuery({
     queryKey: qk.locations(),
     queryFn: async () => {
-      const { data, error } = await supabase.from('locations').select('id, name').order('name')
+      const { data, error } = await db.from('locations').select('id, name').order('name')
       if (error) throw error
       return data as Location[]
     },
@@ -31,7 +31,7 @@ export function useServiceCategories() {
   return useQuery({
     queryKey: qk.serviceCategories(),
     queryFn: async () => {
-      const { data, error } = await supabase.from('service_categories').select('id, name').order('name')
+      const { data, error } = await db.from('service_categories').select('id, name').order('name')
       if (error) throw error
       return data as ServiceCategory[]
     },
@@ -43,7 +43,7 @@ export function useWorshipLeaders() {
   return useQuery({
     queryKey: qk.worshipLeaders(),
     queryFn: async () => {
-      const { data, error } = await supabase.from('worship_leaders').select('id, name, auth_user_id, email').order('name')
+      const { data, error } = await db.from('worship_leaders').select('id, name, auth_user_id').order('name')
       if (error) throw error
       return data as WorshipLeader[]
     },
@@ -55,7 +55,7 @@ export function useTagCategories() {
   return useQuery({
     queryKey: qk.tagCategories(),
     queryFn: async () => {
-      const { data, error } = await supabase.from('tag_categories').select('id, name, user_editable').order('name')
+      const { data, error } = await db.from('tag_categories').select('id, name, user_editable').order('name')
       if (error) throw error
       return data as TagCategory[]
     },
@@ -67,7 +67,7 @@ export function useTags() {
   return useQuery({
     queryKey: qk.tags(),
     queryFn: async () => {
-      const { data, error } = await supabase.from('tags').select('id, category_id, name, description').order('name')
+      const { data, error } = await db.from('tags').select('id, category_id, name, description').order('name')
       if (error) throw error
       return data as Tag[]
     },
@@ -102,7 +102,7 @@ function makeDictMutations(
       const invalidate = useInvalidate()
       return useMutation({
         mutationFn: async (name: string) => {
-          const { error } = await supabase.from(table).insert(insertFields(name))
+          const { error } = await db.from(table).insert(insertFields(name))
           if (error) throw error
         },
         onSuccess: invalidate,
@@ -112,7 +112,7 @@ function makeDictMutations(
       const invalidate = useInvalidate()
       return useMutation({
         mutationFn: async ({ id, name }: { id: string; name: string }) => {
-          const { error } = await supabase.from(table).update({ name }).eq('id', id)
+          const { error } = await db.from(table).update({ name }).eq('id', id)
           if (error) throw error
         },
         onSuccess: invalidate,
@@ -122,7 +122,7 @@ function makeDictMutations(
       const invalidate = useInvalidate()
       return useMutation({
         mutationFn: async (id: string) => {
-          const { error } = await supabase.from(table).delete().eq('id', id)
+          const { error } = await db.from(table).delete().eq('id', id)
           if (error) throw error
         },
         onSuccess: invalidate,
@@ -150,7 +150,7 @@ export function useAddTag() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async ({ name, category_id }: { name: string; category_id: string }) => {
-      const { error } = await supabase.from('tags').insert({ name, category_id })
+      const { error } = await db.from('tags').insert({ name, category_id })
       if (error) throw error
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.tags() }),
@@ -164,7 +164,7 @@ export function useRenameTag() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async ({ id, name }: { id: string; name: string }) => {
-      const { error } = await supabase.from('tags').update({ name }).eq('id', id)
+      const { error } = await db.from('tags').update({ name }).eq('id', id)
       if (error) throw error
     },
     onSuccess: () => {
@@ -179,7 +179,7 @@ export function useDeleteTag() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('tags').delete().eq('id', id)
+      const { error } = await db.from('tags').delete().eq('id', id)
       if (error) throw error
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.tags() }),

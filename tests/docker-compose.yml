@@ -1,0 +1,28 @@
+# Baza i PostgREST do testów, tylko na tym komputerze i bez trwałych danych.
+#   docker compose -f tests/docker-compose.yml up -d --wait database
+name: song-steward-tests
+
+services:
+  database:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: songsteward
+      POSTGRES_PASSWORD: test
+      POSTGRES_DB: songsteward
+    tmpfs: [/var/lib/postgresql]
+    ports: ["127.0.0.1:54390:5432"]
+    healthcheck:
+      # Przez TCP: w trakcie pierwszej inicjalizacji baza słucha tylko na gnieździe.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U songsteward"]
+      interval: 1s
+      retries: 60
+
+  rest:
+    image: postgrest/postgrest:v18.0
+    environment:
+      PGRST_DB_URI: postgres://authenticator:test@database:5432/songsteward
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_MAX_ROWS: "1000"
+      PGRST_JWT_SECRET: test-secret-test-secret-test-secret!
+      PGRST_OPENAPI_MODE: disabled
+    ports: ["127.0.0.1:54391:3000"]

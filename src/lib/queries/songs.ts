@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
-import { supabase } from '../supabase'
+import { db } from '../db'
 import { compareServices } from '../dates'
 import { qk } from './keys'
 import { useServices, useSungServiceSongs } from './services'
@@ -54,7 +54,7 @@ async function fetchAllSongTags() {
   let from = 0
   const rows: { song_id: string; tag_id: string }[] = []
   while (true) {
-    const { data, error } = await supabase
+    const { data, error } = await db
       .from('song_tags')
       .select('song_id, tag_id')
       .eq('pending_removal', false)
@@ -72,7 +72,7 @@ export function useAllSongsForSearch() {
     queryKey: ['songs-for-search'],
     queryFn: async () => {
       const [songsRes, tagRows] = await Promise.all([
-        supabase
+        db
           .from('songs')
           .select('id, collection_id, number, title, author, author_image, original_key, minor, collection:collections(id, name, short_name)')
           .order('number'),
@@ -100,7 +100,7 @@ export function useSongs(collectionId?: string) {
   return useQuery({
     queryKey: qk.songs(collectionId),
     queryFn: async () => {
-      let q = supabase
+      let q = db
         .from('songs')
         .select('id, collection_id, number, title, author, author_image, original_key, minor, collection:collections(id, name, short_name)')
         .order('number')
@@ -118,7 +118,7 @@ export function useSongDetail(songId: string | null) {
     queryKey: qk.songDetail(songId ?? ''),
     enabled: !!songId,
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('songs')
         .select(`
           id, collection_id, number, title, author, author_image, original_key, minor,
@@ -138,7 +138,7 @@ export function useAddSongTag() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (input: AddSongTagInput) => {
-      const { error } = await supabase
+      const { error } = await db
         .from('song_tags')
         .insert({ song_id: input.song_id, tag_id: input.tag_id, source: 'user', pending_removal: false })
       if (error) throw error
@@ -155,10 +155,10 @@ export function useRemoveSongTag() {
   return useMutation({
     mutationFn: async ({ song_id, tag_id, source }: { song_id: string; tag_id: string; source: string }) => {
       if (source === 'user') {
-        const { error } = await supabase.from('song_tags').delete().eq('song_id', song_id).eq('tag_id', tag_id)
+        const { error } = await db.from('song_tags').delete().eq('song_id', song_id).eq('tag_id', tag_id)
         if (error) throw error
       } else {
-        const { error } = await supabase.from('song_tags').update({ pending_removal: true }).eq('song_id', song_id).eq('tag_id', tag_id)
+        const { error } = await db.from('song_tags').update({ pending_removal: true }).eq('song_id', song_id).eq('tag_id', tag_id)
         if (error) throw error
       }
     },
@@ -173,7 +173,7 @@ export function useRestoreSongTag() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async ({ song_id, tag_id }: { song_id: string; tag_id: string }) => {
-      const { error } = await supabase
+      const { error } = await db
         .from('song_tags')
         .update({ pending_removal: false })
         .eq('song_id', song_id)
@@ -192,7 +192,7 @@ export function useSongHistory(songId: string | null, locationId?: string) {
     queryKey: ['song-history', songId, locationId],
     enabled: !!songId,
     queryFn: async () => {
-      let q = supabase
+      let q = db
         .from('service_songs')
         .select('id, status, added_at, service:services!inner(id, date, start_time, location:locations(name), leader:worship_leaders(name))')
         .eq('song_id', songId!)

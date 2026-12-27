@@ -1,221 +1,160 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
-import { Mail, Lock, Sparkles, KeyRound, Info, AlertTriangle } from 'lucide-react'
-import { supabase } from '../lib/supabase'
-
-function getEmailApp(email: string): { label: string; url: string } {
-  const domain = email.split('@')[1]?.toLowerCase() ?? ''
-  if (domain === 'gmail.com' || domain === 'googlemail.com')
-    return { label: 'Otwórz Gmaila', url: 'googlegmail://' }
-  if (['outlook.com', 'hotmail.com', 'live.com', 'msn.com'].includes(domain))
-    return { label: 'Otwórz Outlook', url: 'ms-outlook://' }
-  if (['icloud.com', 'me.com', 'mac.com'].includes(domain))
-    return { label: 'Otwórz pocztę', url: 'message://' }
-  return { label: 'Otwórz skrzynkę mailową', url: 'mailto:' }
-}
-
-function WaveformIcon({ size = 34 }: { size?: number }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor"
-      strokeWidth={1.6} strokeLinecap="round" strokeLinejoin="round">
-      <path d="M3 12h2l2-6 3 14 3-18 3 16 2-6h3" />
-    </svg>
-  )
-}
-
-const AUTH_ERROR_MESSAGES: Record<string, string> = {
-  otp_expired: 'Link logowania wygasł. Wpisz swój adres e-mail i wyślij nowy.',
-  access_denied: 'Link logowania jest nieważny lub już został użyty. Wyślij nowy.',
-}
+import { Navigate } from 'react-router-dom'
+import { useQuery } from '@tanstack/react-query'
+import { browserSupportsWebAuthn } from '@simplewebauthn/browser'
+import { KeyRound, Lock, Mail, ScanFace, Send } from 'lucide-react'
+import { AuthFrame, ErrorNote } from '../components/AuthFrame'
+import { TelegramWait, type TelegramRequest } from '../components/TelegramWait'
+import { api, messageOf } from '../lib/api'
+import { refreshSession, useSession } from '../lib/session'
+import { readPending, signInWithPasskey, writePending, type Pending } from '../lib/signIn'
 
 export function Login() {
-  const navigate = useNavigate()
-  const [searchParams] = useSearchParams()
-  const authError = searchParams.get('auth_error')
-
-  const [email, setEmail] = useState('')
-  const [sent, setSent] = useState(false)
-  const [loading, setLoading] = useState(false)
+  const user = useSession()
+  const [pending, setPendingState] = useState<Pending | null>(readPending)
   const [error, setError] = useState<string | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [email, setEmail] = useState('')
   const [code, setCode] = useState('')
-  const [verifying, setVerifying] = useState(false)
-  const [codeError, setCodeError] = useState<string | null>(null)
 
-  useEffect(() => {
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_, session) => {
-      if (session) navigate('/', { replace: true })
-    })
-    return () => subscription.unsubscribe()
-  }, [navigate])
+  const { data: methods } = useQuery({
+    queryKey: ['login-methods'],
+    queryFn: () => api<{ telegram: boolean; email: boolean }>('login'),
+    staleTime: 0,
+  })
 
-  const handleSend = async () => {
-    if (!email.trim()) return
-    setLoading(true)
+  // Kto ma jeszcze ważną sesję, nie powinien oglądać ekranu logowania.
+  useEffect(() => { refreshSession() }, [])
+
+  const setPending = (next: Pending | null) => {
+    writePending(next)
+    setPendingState(next)
+    setCode('')
+  }
+
+  const attempt = async (work: () => Promise<void>) => {
+    setBusy(true)
     setError(null)
-    const { error } = await supabase.auth.signInWithOtp({
-      email: email.trim(),
-      options: {
-        shouldCreateUser: false,
-        emailRedirectTo: window.location.origin + import.meta.env.BASE_URL,
-      },
-    })
-    if (error) {
-      const notInvited = error.message.toLowerCase().includes('signup') || error.message.toLowerCase().includes('not allowed')
-      setError(notInvited
-        ? 'Ten adres nie jest na liście zaproszonych. Skontaktuj się z administratorem.'
-        : 'Nie udało się wysłać linku. Spróbuj ponownie.'
-      )
-    } else {
-      setSent(true)
+    try {
+      await work()
+    } catch (err) {
+      setError(messageOf(err))
     }
-    setLoading(false)
+    setBusy(false)
   }
 
-  const handleVerifyCode = async () => {
-    if (!code.trim()) return
-    setVerifying(true)
-    setCodeError(null)
-    const { error } = await supabase.auth.verifyOtp({
-      email: email.trim(),
-      token: code.trim(),
-      type: 'email',
-    })
-    if (error) {
-      setCodeError('Nieprawidłowy kod. Sprawdź email i spróbuj ponownie.')
-    }
-    setVerifying(false)
+  const finish = async () => {
+    setPending(null)
+    await refreshSession()
   }
+
+  const passkey = () => attempt(async () => {
+    await signInWithPasskey()
+    await finish()
+  })
+
+  const telegram = () => attempt(async () => {
+    const request = await api<TelegramRequest>('login/telegram', {})
+    setPending({ kind: 'telegram', startedAt: Date.now(), ...request })
+  })
+
+  const sendCode = () => attempt(async () => {
+    const address = email.trim()
+    const request = await api<{ id: string; key: string }>('login/email', { email: address })
+    setPending({ kind: 'email', startedAt: Date.now(), email: address, ...request })
+  })
+
+  const verifyCode = () => attempt(async () => {
+    if (pending?.kind !== 'email') return
+    await api('login/email/verify', { id: pending.id, key: pending.key, code })
+    await finish()
+  })
+
+  if (user) return <Navigate to="/" replace />
+
+  const back = (label: string) => (
+    <button className="link-btn" style={{ display: 'block', margin: '8px auto 0', fontSize: 13, minHeight: 48 }}
+      onClick={() => { setPending(null); setError(null) }}>
+      {label}
+    </button>
+  )
 
   return (
-    <div className="app">
-      <div className="screen" style={{ display: 'flex', flexDirection: 'column' }}>
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', justifyContent: 'center', padding: '0 26px' }}>
+    <AuthFrame>
+      {error && <ErrorNote>{error}</ErrorNote>}
 
-          {/* wordmark */}
-          <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', marginBottom: 40 }}>
-            <div style={{
-              width: 64, height: 64, borderRadius: 'var(--r-lg)',
-              background: 'var(--accent)', color: 'var(--accent-contrast)',
-              display: 'grid', placeItems: 'center', marginBottom: 18,
-              boxShadow: 'var(--shadow-card)',
-            }}>
-              <WaveformIcon size={34} />
-            </div>
-            <h1 className="t-title" style={{ fontSize: 29, margin: 0, whiteSpace: 'nowrap', lineHeight: 1.1 }}>
-              Song Steward
-            </h1>
-            <p style={{ color: 'var(--text-3)', fontSize: 14, marginTop: 8, textAlign: 'center' }}>
-              Pieśni i nabożeństwa, zawsze pod ręką
+      {pending?.kind === 'telegram' ? (
+        <div className="fin">
+          <TelegramWait request={pending} onDone={finish}
+            onFail={message => { setPending(null); setError(message) }} />
+          {back('Zaloguj się inaczej')}
+        </div>
+      ) : pending?.kind === 'email' ? (
+        <div className="fin">
+          <div className="card" style={{ padding: 18, textAlign: 'center', marginBottom: 20 }}>
+            <div className="t-title" style={{ fontSize: 17, marginBottom: 6 }}>Sprawdź skrzynkę</div>
+            <p style={{ color: 'var(--text-2)', fontSize: 13.5, lineHeight: 1.5, margin: 0 }}>
+              Jeśli <b style={{ color: 'var(--text)' }}>{pending.email}</b> jest na liście zaproszonych, kod już do Ciebie leci.
+              Nie widzisz go po minucie? <b style={{ color: 'var(--text)' }}>Sprawdź folder ze spamem.</b>
             </p>
           </div>
+          <label className="t-label" htmlFor="code" style={{ display: 'block', marginBottom: 8 }}>Kod z e-maila</label>
+          <div className="field-wrap" style={{ marginBottom: 14 }}>
+            <span className="field-ico"><KeyRound size={18} strokeWidth={1.7} /></span>
+            <input
+              id="code" className="field" type="text" inputMode="numeric" autoComplete="one-time-code" placeholder="123456"
+              value={code}
+              onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              onKeyDown={e => { if (e.key === 'Enter' && code.length === 6 && !busy) verifyCode() }}
+              style={{ letterSpacing: '0.2em', fontSize: 20 }}
+            />
+          </div>
+          <button className="btn btn-primary btn-block" onClick={verifyCode} disabled={busy || code.length !== 6}>
+            {busy ? 'Weryfikacja…' : 'Zaloguj się'}
+          </button>
+          {back('Wyślij nowy kod albo zaloguj się inaczej')}
+        </div>
+      ) : (
+        <div className="fin">
+          <div style={{ display: 'grid', gap: 10 }}>
+            {browserSupportsWebAuthn() && (
+              <button className="btn btn-primary btn-block" onClick={passkey} disabled={busy}>
+                <ScanFace size={19} strokeWidth={1.7} />
+                Face ID, odcisk palca lub PIN
+              </button>
+            )}
+            {methods?.telegram && (
+              <button className="btn btn-ghost btn-block" onClick={telegram} disabled={busy}>
+                <Send size={18} strokeWidth={1.7} />
+                Zaloguj przez Telegram
+              </button>
+            )}
+          </div>
 
-          {/* baner błędu auth (wygasły/użyty link) */}
-          {authError && (
-            <div style={{
-              display: 'flex', gap: 10, alignItems: 'flex-start',
-              background: 'var(--danger-soft)', border: '1px solid var(--danger-bd)',
-              borderRadius: 'var(--r-md)', padding: '12px 14px', marginBottom: 20,
-              color: 'var(--danger)', fontSize: 14, lineHeight: 1.5,
-            }}>
-              <AlertTriangle size={18} strokeWidth={1.7} style={{ flexShrink: 0, marginTop: 1 }} />
-              {AUTH_ERROR_MESSAGES[authError] ?? 'Coś poszło nie tak. Spróbuj zalogować się ponownie.'}
+          {methods?.email && (
+            <div style={{ marginTop: 26 }}>
+              <label className="t-label" htmlFor="email" style={{ display: 'block', marginBottom: 8 }}>Albo kod na e-mail</label>
+              <div className="field-wrap" style={{ marginBottom: 10 }}>
+                <span className="field-ico"><Mail size={18} strokeWidth={1.7} /></span>
+                <input
+                  id="email" className="field" type="email" autoComplete="email" placeholder="ty@zbor.pl"
+                  value={email}
+                  onChange={e => setEmail(e.target.value)}
+                  onKeyDown={e => { if (e.key === 'Enter' && email.trim() && !busy) sendCode() }}
+                />
+              </div>
+              <button className="btn btn-ghost btn-block" onClick={sendCode} disabled={busy || !email.trim()}>
+                Wyślij kod logowania
+              </button>
             </div>
           )}
 
-          {!sent ? (
-            <div className="fin">
-              <label className="t-label" style={{ display: 'block', marginBottom: 8 }}>Adres e-mail</label>
-              <div className="field-wrap" style={{ marginBottom: 14 }}>
-                <span className="field-ico"><Mail size={18} strokeWidth={1.7} /></span>
-                <input
-                  className="field"
-                  type="email"
-                  placeholder="ty@zbor.pl"
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  onKeyDown={e => e.key === 'Enter' && handleSend()}
-                  autoComplete="email"
-                />
-              </div>
-              {error && <p style={{ color: 'var(--danger)', fontSize: 13, marginBottom: 10 }}>{error}</p>}
-              <button
-                className="btn btn-primary btn-block"
-                onClick={handleSend}
-                disabled={loading || !email.trim()}
-              >
-                <Sparkles size={18} strokeWidth={1.7} />
-                {loading ? 'Wysyłanie…' : 'Wyślij kod logowania'}
-              </button>
-              <div className="hint" style={{ marginTop: 18, justifyContent: 'center', textAlign: 'center', lineHeight: 1.5 }}>
-                <Lock size={13} strokeWidth={1.7} />
-                Dostęp tylko na zaproszenie. Konta zakłada administrator.
-              </div>
-            </div>
-          ) : (() => {
-            const emailApp = getEmailApp(email)
-            return (
-            <div className="fin">
-              {/* confirmation card */}
-              <div className="card" style={{ padding: 18, textAlign: 'center', marginBottom: 20 }}>
-                <div style={{
-                  width: 48, height: 48, borderRadius: '50%',
-                  background: 'var(--accent-soft)', color: 'var(--accent)',
-                  display: 'grid', placeItems: 'center', margin: '0 auto 12px',
-                }}>
-                  <Mail size={24} strokeWidth={1.7} />
-                </div>
-                <div className="t-title" style={{ fontSize: 17, marginBottom: 6 }}>Sprawdź skrzynkę</div>
-                <p style={{ color: 'var(--text-2)', fontSize: 13, lineHeight: 1.5, margin: '0 0 14px' }}>
-                  Wysłaliśmy kod na <b style={{ color: 'var(--text)' }}>{email}</b>. Wpisz go poniżej, aby zalogować się w aplikacji.
-                </p>
-                <a href={emailApp.url} className="btn btn-ghost btn-block" style={{ textDecoration: 'none' }}>
-                  <Mail size={16} strokeWidth={1.7} />
-                  {emailApp.label}
-                </a>
-              </div>
-
-              {/* OTP code input */}
-              <label className="t-label" style={{ display: 'block', marginBottom: 8 }}>Kod z emaila</label>
-              <div className="field-wrap" style={{ marginBottom: 14 }}>
-                <span className="field-ico"><KeyRound size={18} strokeWidth={1.7} /></span>
-                <input
-                  className="field"
-                  type="text"
-                  inputMode="numeric"
-                  placeholder="12345678"
-                  value={code}
-                  onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 8))}
-                  onKeyDown={e => e.key === 'Enter' && handleVerifyCode()}
-                  autoComplete="one-time-code"
-                  style={{ letterSpacing: '0.2em', fontSize: 20 }}
-                />
-              </div>
-              {codeError && <p style={{ color: 'var(--danger)', fontSize: 13, marginBottom: 10 }}>{codeError}</p>}
-              <button
-                className="btn btn-primary btn-block"
-                onClick={handleVerifyCode}
-                disabled={verifying || !code.trim()}
-              >
-                {verifying ? 'Weryfikacja…' : 'Zaloguj się'}
-              </button>
-
-              <div className="hint" style={{ marginTop: 14, lineHeight: 1.5 }}>
-                <Info size={13} strokeWidth={1.7} style={{ flexShrink: 0, marginTop: 1 }} />
-                Link z maila otwiera logowanie w przeglądarce, nie w tej aplikacji. Żeby zostać zalogowanym tutaj, wpisz kod powyżej.
-              </div>
-
-              <button
-                className="link-btn"
-                style={{ display: 'block', margin: '16px auto 0', fontSize: 13 }}
-                onClick={() => { setSent(false); setCode(''); setCodeError(null) }}
-              >
-                Zmień adres email
-              </button>
-            </div>
-            )
-          })()}
+          <div className="hint" style={{ marginTop: 22, justifyContent: 'center', textAlign: 'center', lineHeight: 1.5, width: '100%' }}>
+            <Lock size={13} strokeWidth={1.7} style={{ flexShrink: 0 }} />
+            Dostęp tylko na zaproszenie od administratora.
+          </div>
         </div>
-      </div>
-    </div>
+      )}
+    </AuthFrame>
   )
 }

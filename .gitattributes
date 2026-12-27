@@ -1,0 +1,4 @@
+# Te pliki uruchamia Linux: CRLF z Windowsa by je zepsuł.
+*.sh text eol=lf
+*.sql text eol=lf
+Dockerfile text eol=lf

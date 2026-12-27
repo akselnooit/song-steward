@@ -5,12 +5,15 @@ import { Dashboard } from './screens/Dashboard'
 import { Songs } from './screens/Songs'
 import { Services } from './screens/Services'
 import { Login } from './screens/Login'
+import { Invite } from './screens/Invite'
 import { Live } from './screens/Live'
 import { Settings } from './screens/Settings'
 import { Moderation } from './screens/Moderation'
+import { Users } from './screens/Users'
 
 export const router = createHashRouter([
   { path: '/login', element: <Login /> },
+  { path: '/invite/:key', element: <Invite /> },
   {
     element: <ProtectedRoute />,
     children: [
@@ -27,6 +30,7 @@ export const router = createHashRouter([
       { path: '/live/:id', element: <Live /> },
       { path: '/settings', element: <Settings /> },
       { path: '/moderation', element: <Moderation /> },
+      { path: '/users', element: <Users /> },
     ],
   },
 ])

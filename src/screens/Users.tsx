@@ -1,0 +1,217 @@
+import { useState } from 'react'
+import { Navigate, useNavigate } from 'react-router-dom'
+import { ArrowLeft, Check, ChevronRight, Copy, Share2, UserPlus } from 'lucide-react'
+import { Sheet } from '../components/ui'
+import { ErrorNote } from '../components/AuthFrame'
+import { useCurrentUser } from '../hooks/useCurrentUser'
+import { messageOf } from '../lib/api'
+import {
+  useBlockUser, useCreateUser, useDeleteUser, useInviteUser, useLogoutUser, useUpdateUser, useUsers,
+  useWorshipLeaders, type AppUser,
+} from '../lib/queries'
+
+function statusOf(u: AppUser): string {
+  if (u.blocked) return 'Zablokowany'
+  if (u.sessions > 0 && u.lastSeenAt) return `Ostatnio ${new Date(u.lastSeenAt).toLocaleDateString('pl-PL')}`
+  if (u.inviteExpiresAt) return `Zaproszenie ważne do ${new Date(u.inviteExpiresAt).toLocaleDateString('pl-PL')}`
+  if (!u.telegram && !u.passkeys && !u.email) return 'Nie ma jak się zalogować, wyślij zaproszenie'
+  return 'Niezalogowany'
+}
+
+const methodsOf = (u: AppUser) => [
+  u.passkeys > 0 && 'klucz', u.telegram && 'Telegram', u.email && 'e-mail',
+].filter(Boolean).join(', ')
+
+/** Link jest pokazywany raz: w bazie zostaje tylko jego skrót. */
+function InviteLink({ name, url }: { name: string; url: string }) {
+  const [copied, setCopied] = useState(false)
+  const text = `Zaproszenie do Song Steward dla: ${name}`
+  const copy = () => navigator.clipboard.writeText(url).then(() => setCopied(true), () => {})
+  return (
+    <div className="card" style={{ padding: 16, marginBottom: 16, borderColor: 'var(--accent-bd)', background: 'var(--accent-soft)' }}>
+      <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 4 }}>Zaproszenie gotowe</div>
+      <p style={{ fontSize: 13, color: 'var(--text-2)', lineHeight: 1.5, margin: '0 0 10px' }}>
+        Wyślij ten link tylko tej osobie. Działa raz, przez 7 dni. Później nie da się go podejrzeć, ale możesz utworzyć nowy.
+      </p>
+      <div className="t-mono" style={{ fontSize: 12, wordBreak: 'break-all', userSelect: 'all', marginBottom: 12, color: 'var(--text-2)' }}>{url}</div>
+      <div style={{ display: 'flex', gap: 8 }}>
+        {'share' in navigator && (
+          <button className="btn btn-primary" style={{ flex: 1 }} onClick={() => navigator.share({ title: text, text, url }).catch(() => {})}>
+            <Share2 size={17} strokeWidth={1.7} /> Wyślij
+          </button>
+        )}
+        <button className="btn btn-ghost" style={{ flex: 1 }} onClick={copy}>
+          {copied ? <Check size={17} strokeWidth={2} /> : <Copy size={17} strokeWidth={1.7} />} {copied ? 'Skopiowano' : 'Kopiuj'}
+        </button>
+      </div>
+    </div>
+  )
+}
+
+function UserSheet({ user, users, isSelf, onClose }: { user: AppUser | null; users: AppUser[]; isSelf: boolean; onClose: () => void }) {
+  const { data: leaders = [] } = useWorshipLeaders()
+  const [name, setName] = useState(user?.name ?? '')
+  const [email, setEmail] = useState(user?.email ?? '')
+  const [leaderId, setLeaderId] = useState(user?.leaderId ?? null)
+  const [inviteUrl, setInviteUrl] = useState<string | null>(null)
+  const [created, setCreated] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const [saved, setSaved] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const create = useCreateUser()
+  const update = useUpdateUser()
+  const invite = useInviteUser()
+  const block = useBlockUser()
+  const logout = useLogoutUser()
+  const remove = useDeleteUser()
+  const busy = [create, update, invite, block, logout, remove].some(m => m.isPending)
+
+  const attempt = async (work: () => Promise<void>) => {
+    setError(null)
+    setSaved(false)
+    try {
+      await work()
+    } catch (err) {
+      setError(messageOf(err))
+    }
+  }
+
+  const save = () => attempt(async () => {
+    const input = { name: name.trim(), email: email.trim() || null, leaderId }
+    if (user) {
+      await update.mutateAsync({ id: user.id, ...input })
+      setSaved(true)
+    } else {
+      setInviteUrl((await create.mutateAsync(input)).inviteUrl)
+      setCreated(true)
+    }
+  })
+
+  // Prowadzący z kontem innej osoby nie jest do wyboru.
+  const taken = new Set(users.filter(u => u.id !== user?.id).map(u => u.leaderId))
+  const choices = leaders.filter(l => !taken.has(l.id))
+
+  return (
+    <Sheet open onClose={onClose}>
+      <h2 className="t-title" style={{ fontSize: 20, margin: '0 0 16px' }}>{user ? user.name : created ? name : 'Nowy użytkownik'}</h2>
+      {error && <ErrorNote>{error}</ErrorNote>}
+      {inviteUrl && <InviteLink key={inviteUrl} name={name} url={inviteUrl} />}
+
+      {created ? (
+        <button className="btn btn-ghost btn-block" onClick={onClose}>Gotowe</button>
+      ) : (
+        <>
+          <label className="t-label" htmlFor="user-name" style={{ display: 'block', marginBottom: 8 }}>Imię i nazwisko</label>
+          <input id="user-name" className="field" value={name} maxLength={80} autoComplete="off"
+            onChange={e => { setName(e.target.value); setSaved(false) }} style={{ marginBottom: 16, padding: '0 14px', height: 50 }} />
+
+          <label className="t-label" htmlFor="user-email" style={{ display: 'block', marginBottom: 8 }}>E-mail do kodów (niewymagany)</label>
+          <input id="user-email" className="field" type="email" value={email} maxLength={200} autoComplete="off" placeholder="ktos@zbor.pl"
+            onChange={e => { setEmail(e.target.value); setSaved(false) }} style={{ marginBottom: 16, padding: '0 14px', height: 50 }} />
+
+          <div className="t-label" style={{ marginBottom: 8 }}>Prowadzący</div>
+          <div className="pill-row" style={{ marginBottom: 6 }}>
+            <button className={`tag${!leaderId ? ' include' : ''}`} onClick={() => { setLeaderId(null); setSaved(false) }}>Brak</button>
+            {choices.map(l => (
+              <button key={l.id} className={`tag${leaderId === l.id ? ' include' : ''}`} onClick={() => { setLeaderId(l.id); setSaved(false) }}>
+                {l.name}
+              </button>
+            ))}
+          </div>
+          <div className="hint" style={{ marginBottom: 18 }}>Wybrany prowadzący będzie podpowiadany przy nowych nabożeństwach.</div>
+
+          <button className="btn btn-primary btn-block" onClick={save} disabled={busy || !name.trim()}>
+            {saved ? <><Check size={17} strokeWidth={2} /> Zapisano</> : user ? 'Zapisz' : 'Utwórz i pokaż zaproszenie'}
+          </button>
+        </>
+      )}
+
+      {user && (
+        <>
+          <div className="t-label" style={{ margin: '24px 0 10px' }}>Dostęp</div>
+          <div className="hint" style={{ marginBottom: 10 }}>
+            {methodsOf(user) ? `Logowanie: ${methodsOf(user)}.` : 'Brak sposobu logowania.'} Zalogowane urządzenia: {user.sessions}.
+          </div>
+          <div style={{ display: 'grid', gap: 8 }}>
+            {!user.blocked && (
+              <button className="btn btn-ghost btn-block" disabled={busy}
+                onClick={() => attempt(async () => setInviteUrl((await invite.mutateAsync(user.id)).inviteUrl))}>
+                Utwórz nowe zaproszenie
+              </button>
+            )}
+            {!isSelf && (
+              <>
+                {user.sessions > 0 && (
+                  <button className="btn btn-ghost btn-block" disabled={busy} onClick={() => attempt(async () => { await logout.mutateAsync(user.id) })}>
+                    Wyloguj wszystkie urządzenia
+                  </button>
+                )}
+                <button className="btn btn-ghost btn-block" disabled={busy}
+                  onClick={() => attempt(async () => { await block.mutateAsync({ id: user.id, blocked: !user.blocked }); setInviteUrl(null) })}>
+                  {user.blocked ? 'Odblokuj konto' : 'Zablokuj konto'}
+                </button>
+                <button className="btn btn-ghost btn-block" disabled={busy} style={{ color: 'var(--danger)' }}
+                  onClick={() => confirmDelete
+                    ? attempt(async () => { await remove.mutateAsync(user.id); onClose() })
+                    : setConfirmDelete(true)}>
+                  {confirmDelete ? 'Na pewno usunąć? Tego nie da się cofnąć' : 'Usuń konto'}
+                </button>
+                <div className="hint">Nabożeństwa i pieśni zostają także po usunięciu konta.</div>
+              </>
+            )}
+          </div>
+        </>
+      )}
+    </Sheet>
+  )
+}
+
+export function Users() {
+  const navigate = useNavigate()
+  const { user: me } = useCurrentUser()
+  const { data: users = [], error, isPending } = useUsers(!!me?.isAdmin)
+  const [open, setOpen] = useState<string | 'new' | null>(null)
+
+  if (!me?.isAdmin) return <Navigate to="/settings" replace />
+  const selected = users.find(u => u.id === open) ?? null
+
+  return (
+    <div className="screen" style={{ paddingTop: 0 }}>
+      <div style={{ padding: '52px 18px 0', display: 'flex', alignItems: 'center', gap: 10 }}>
+        <button className="icon-btn" aria-label="Wróć" onClick={() => navigate(-1)}>
+          <ArrowLeft size={19} strokeWidth={1.7} />
+        </button>
+        <h1 className="t-title" style={{ fontSize: 24, margin: 0 }}>Użytkownicy</h1>
+      </div>
+
+      <div className="screen-pad" style={{ paddingTop: 16 }}>
+        <button className="btn btn-primary btn-block" style={{ marginBottom: 16 }} onClick={() => setOpen('new')}>
+          <UserPlus size={18} strokeWidth={1.7} /> Zaproś osobę
+        </button>
+        {error && <ErrorNote>{messageOf(error)}</ErrorNote>}
+        {isPending && <div className="hint">Wczytuję…</div>}
+        {users.length > 0 && (
+          <div className="card" style={{ overflow: 'hidden' }}>
+            <div className="list-rows">
+              {users.map(u => (
+                <button key={u.id} onClick={() => setOpen(u.id)}
+                  style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', minHeight: 60, textAlign: 'left', background: 'none', cursor: 'pointer', color: 'var(--text)', opacity: u.blocked ? 0.6 : 1 }}>
+                  <div style={{ flex: 1, minWidth: 0 }}>
+                    <div style={{ fontWeight: 600, fontSize: 15 }}>
+                      {u.name}{u.isAdmin && <span className="count-line"> · administrator</span>}
+                    </div>
+                    <div style={{ fontSize: 12.5, color: u.blocked ? 'var(--danger)' : 'var(--text-3)', marginTop: 2 }}>{statusOf(u)}</div>
+                  </div>
+                  <ChevronRight size={16} strokeWidth={1.7} style={{ color: 'var(--text-3)', flexShrink: 0 }} />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {open === 'new' && <UserSheet key="new" user={null} users={users} isSelf={false} onClose={() => setOpen(null)} />}
+      {selected && <UserSheet key={selected.id} user={selected} users={users} isSelf={selected.id === me.id} onClose={() => setOpen(null)} />}
+    </div>
+  )
+}

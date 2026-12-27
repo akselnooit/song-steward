@@ -1,0 +1,11 @@
+.git
+.github
+.claude
+.env*
+node_modules
+dist
+backups
+data
+design_handoff_song_steward
+deploy
+*.md

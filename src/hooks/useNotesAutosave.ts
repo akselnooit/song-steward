@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useUpdateServiceNotes } from '../lib/queries'
 import { clearDraft, pruneDrafts, readDraft, writeDraft } from '../lib/notesDraft'
-import { supabase } from '../lib/supabase'
 
 /**
  * Notatka nabożeństwa: stan pola, autozapis i odzyskiwanie po nieudanym wysłaniu.
@@ -47,7 +46,6 @@ export function useNotesAutosave(
   const savedRef = useRef('')            // ostatnia treść POTWIERDZONA przez bazę
   const initedFor = useRef<string | null>(null)
   const inFlight = useRef(false)
-  const resumed = useRef(false)          // karta wróciła z tła → sprawdź token
 
   const debounceT = useRef<number | null>(null)
   const maxWaitT = useRef<number | null>(null)
@@ -124,15 +122,6 @@ export function useNotesAutosave(
     clearSaveTimers()
     if (inFlight.current) return          // wynik tej próby sam zaplanuje resztę
     if (text === savedRef.current) return
-    if (resumed.current) {
-      // Po powrocie z tła token JWT bywa świeżo wygasły, a odświeżanie w tle
-      // jest wstrzymane razem z timerami karty. `getSession` domyka to, zanim
-      // wyślemy zapis, który inaczej wróciłby jako 401 i błysnął czerwienią.
-      resumed.current = false
-      applyState('saving')
-      supabase.auth.getSession().catch(() => {}).then(() => send(id, text))
-      return
-    }
     send(id, text)
   }, [send])
 
@@ -204,7 +193,7 @@ export function useNotesAutosave(
     pruneDrafts()
     const onHide = () => flushRef.current()
     const onVisibility = () => {
-      if (document.hidden) { flushRef.current(); resumed.current = true }
+      if (document.hidden) flushRef.current()
       else retry()
     }
     window.addEventListener('pagehide', onHide)

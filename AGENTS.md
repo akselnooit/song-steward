@@ -5,18 +5,19 @@
 
 ## What this app is
 
-A PWA for worship song leaders at an evangelical church in Wrocław. Built with Vite + React 19 + TypeScript, TanStack Query, Supabase (PostgreSQL + Auth + RLS), hosted on GitHub Pages. Used by Aksel (primary), Edwin and a few other leaders. The whole app is behind invite-only login (Supabase Auth email OTP — 8-digit code); RLS is on: `authenticated` = full access, `anon` = nothing.
+A PWA for worship song leaders at an evangelical church in Wrocław. Built with Vite + React 19 + TypeScript and TanStack Query, backed by a small Node server, PostgREST and PostgreSQL 18 on Aksel's home server. Used by Aksel (primary), Edwin and a few other leaders. The whole app is behind invite-only sign-in: passkey (Face ID), Telegram or a one-time e-mail code.
 
 ## Stack
 
 - **Frontend:** Vite + React 19 + TypeScript
-- **Routing:** react-router-dom with `createHashRouter` (required by GitHub Pages — no exceptions)
+- **Routing:** react-router-dom with `createHashRouter` (no exceptions)
 - **Styles:** Tailwind CSS v4
 - **Cache / queries:** TanStack Query (optimistic UI for all mutations)
-- **DB:** Supabase at `https://nnwgazsjtvauweiqjgvk.supabase.co`
+- **Server:** `server/` (Node 24 + Hono, `.ts` run without a build): sessions, passkeys, Telegram bot, e-mail codes, users, static files, proxy to PostgREST
+- **DB:** PostgreSQL 18; `public` = app data through PostgREST (`src/lib/db.ts`), `auth` = users and sign-in, visible to the server only
 - **Icons:** Lucide React only (no emoji in nav/UI components)
 - **Validation:** zod (`src/lib/schemas.ts`)
-- **Deploy:** push to `main` → GitHub Actions builds + deploys to the root of `gh-pages` (production). Default workflow is committing straight to `main`. Push to `staging` → `gh-pages/staging/` — only for risky changes, when Aksel asks for it.
+- **Deploy:** push to `main` → GitHub Actions tests and builds `ghcr.io/akselnooit/song-steward` → the server pulls it within two minutes and runs migrations (`deploy/README.md`). Default workflow is committing straight to `main`.
 
 ## Database constant IDs
 
@@ -85,13 +86,14 @@ Song lookup: search by `number` + `collection_id` in the `songs` table.
 
 ## Database access
 
-RLS is on, so the public anon key gives **no** access without a logged-in session — the old pattern of inserting rows with the publishable key over REST no longer works.
+The database lives on the home server in `~/song-steward` and is reachable only from its own Docker network.
 
-- **Reading (diagnostics):** read-only role `backup_ro` via `SUPABASE_DB_URL_RO` in `.env.local`, run through Docker: `docker run --rm --env PGURL postgres:17-alpine psql "$PGURL" -c '…'`. Pass the connection string only as an env var, never print it.
-- **Writing:** the agent has no write access. Schema changes = migration file in `supabase/` that Aksel runs in Supabase Dashboard → SQL Editor. Data changes = through the app, or SQL prepared for Aksel to run.
-- **Backup** before every migration: `npm run backup` → `backups/*.sql` (requires Docker Desktop).
+- **Reading (diagnostics):** `docker compose exec database psql -U songsteward songsteward` in that folder. Read only; never print `.env`.
+- **Writing:** data changes go through the app; anything else needs Aksel's explicit consent. Schema changes = a new file in `db/migrations/`, applied by the release.
+- **Backup:** nightly and before every release (`deploy/backup.sh`).
+- `supabase/` and `npm run backup` concern the old Supabase database, kept untouched as a fallback after the move.
 
-Supabase pagination: max 1000 rows per query. For full table exports use `.range(from, from+999)` in a loop.
+PostgREST pagination: max 1000 rows per query. For full table exports use `.range(from, from+999)` in a loop.
 
 ## Key patterns
 
@@ -138,10 +140,10 @@ Tag filtering: include = AND, exclude = NOT.
 - `song_tags.pending_removal boolean DEFAULT false` — removal awaiting moderation
 - `services` has `location_id` (→ `locations`) and `category_id` (→ `service_categories`) — both NOT NULL, ON DELETE RESTRICT
 - `services.start_time TIME NOT NULL` — always a full quarter-hour (CHECK); unique index `services_unique_slot (date, start_time, location_id)`
-- `worship_leaders.email` — used to match the logged-in user to a leader (`useCurrentUser`); `auth_user_id` exists but the app doesn't use it. Leader without email = guest (no account)
-- RPC: `get_top_sung` (dashboard top 5), `get_never_sung` (currently unused) — `supabase/03_rpc.sql`
+- `worship_leaders.auth_user_id` → `auth.users`: the leader linked to the signed-in user (`useCurrentUser`), set in Settings → Użytkownicy. Leader without it = guest (no account)
+- RPC: `get_top_sung` (dashboard top 5), `get_never_sung` (currently unused) — `db/migrations/001_app.sql`
 - Global location filter: `localStorage['ss_location_id']` (`useLocationFilter`, single source of truth); Songs screen filters/sort: `ss-songs-cols`, `ss-songs-inc`, `ss-songs-exc`, `ss-songs-sort`
-- `supabase/00_init.sql` is the base DDL only — columns from `02_auth.sql` and `04_service_time.sql` are not in it
+- `db/migrations/` is the full schema, applied in order by `server/migrate.ts`
 
 ## Song overlay
 
@@ -149,10 +151,10 @@ Never navigate to `/songs/:id`. Use `openSong(id, navSongIds, preferredServiceId
 
 ## What NOT to do
 
-- Do not add roles/granular permissions — the model is "logged in = everything"
+- Do not add roles/granular permissions — the model is "logged in = everything"; the only exception is managing users (`is_admin`)
 - Do not log into Aksel's account or ask for the email code; do not create/change/delete production data without explicit consent
 - Do not change the production schema except via additive migrations (see `CLAUDE.md`)
 - Do not commit `.env.local` or files in `data/` or `backups/`
 - Do not add heavy external libraries — keep dependencies minimal
 - Do not use emoji in navigation/component UI — use Lucide React icons
-- Do not use browser routing — always `createHashRouter` (GitHub Pages requirement)
+- Do not use browser routing — always `createHashRouter`

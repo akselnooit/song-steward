@@ -1,0 +1,114 @@
+# Song Steward na serwerze domowym: strona z logowaniem, baza, PostgREST i własny adres w internecie.
+# Nic nie jest wspólne z innymi projektami na tej maszynie: ani sieć, ani folder, ani port.
+name: song-steward
+
+services:
+  # Tailscale daje aplikacji własną nazwę z HTTPS i wpuszcza internet (Funnel, serve.json).
+  address:
+    image: tailscale/tailscale:v1.104.7
+    hostname: song-steward
+    restart: unless-stopped
+    environment:
+      TS_HOSTNAME: song-steward
+      TS_STATE_DIR: /var/lib/tailscale
+      TS_SERVE_CONFIG: /config/serve.json
+      TS_USERSPACE: "true"
+      TS_ACCEPT_DNS: "false"
+      TS_AUTH_ONCE: "true"
+    volumes:
+      - address:/var/lib/tailscale
+      - ./address:/config:ro
+    networks: [inside, outside]
+    mem_limit: 256m
+
+  web:
+    image: ghcr.io/akselnooit/song-steward:latest
+    restart: unless-stopped
+    network_mode: service:address
+    depends_on:
+      address:
+        condition: service_started
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      DATABASE_URL: postgres://web:${WEB_DB_PASSWORD:?}@database:5432/songsteward
+      REST_URL: http://rest:3000
+      JWT_SECRET: ${JWT_SECRET:?}
+      PUBLIC_URL: ${PUBLIC_URL:?}
+      TELEGRAM_BOT_TOKEN: ${TELEGRAM_BOT_TOKEN:-}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 512m
+    pids_limit: 128
+
+  # Zapytania o dane aplikacji. Dostępny tylko z sieci wewnętrznej i tylko z tokenem od `web`.
+  rest:
+    image: postgrest/postgrest:v18.0
+    restart: unless-stopped
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    environment:
+      PGRST_DB_URI: postgres://authenticator:${REST_DB_PASSWORD:?}@database:5432/songsteward
+      PGRST_DB_SCHEMAS: public
+      PGRST_DB_MAX_ROWS: "1000"
+      PGRST_JWT_SECRET: ${JWT_SECRET:?}
+      PGRST_OPENAPI_MODE: disabled
+    networks: [inside]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+
+  # Doprowadza bazę do aktualnej wersji i kończy pracę. Jako jedyny zna hasło właściciela bazy.
+  migrate:
+    image: ghcr.io/akselnooit/song-steward:latest
+    command: ["node", "server/migrate.ts"]
+    restart: "no"
+    depends_on:
+      database:
+        condition: service_healthy
+    environment:
+      ADMIN_DATABASE_URL: postgres://songsteward:${POSTGRES_PASSWORD:?}@database:5432/songsteward
+      WEB_DB_PASSWORD: ${WEB_DB_PASSWORD:?}
+      REST_DB_PASSWORD: ${REST_DB_PASSWORD:?}
+    healthcheck:
+      disable: true
+    networks: [inside]
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    mem_limit: 256m
+
+  database:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: songsteward
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
+      POSTGRES_DB: songsteward
+    volumes:
+      - database:/var/lib/postgresql
+    networks: [inside]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U songsteward"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+    mem_limit: 512m
+
+networks:
+  # Baza i PostgREST nie mają wyjścia na świat.
+  inside:
+    internal: true
+  outside:
+
+volumes:
+  address:
+  database:

@@ -14,7 +14,10 @@ The name comes from the biblical concept of *stewardship* — the worship leader
 
 ## Stack
 
-Vite · React 19 · TypeScript · Tailwind CSS v4 · TanStack Query · Supabase (PostgreSQL) · GitHub Pages
+Vite · React 19 · TypeScript · Tailwind CSS v4 · TanStack Query · Node.js (Hono) · PostgreSQL 18 · PostgREST
+
+Self-hosted: GitHub builds a container image and the home server pulls it ([deploy/README.md](deploy/README.md)).
+Sign-in is invite-only: passkey (Face ID), Telegram or a one-time e-mail code.
 
 ## Documentation
 

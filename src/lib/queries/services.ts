@@ -1,5 +1,5 @@
 import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { supabase } from '../supabase'
+import { db } from '../db'
 import { useLocationFilter } from '../../hooks/useLocationFilter'
 import { todayStr } from '../dates'
 import { qk } from './keys'
@@ -34,7 +34,7 @@ export function useSungServiceSongs() {
       let from = 0
       const rows: { song_id: string; service_id: string }[] = []
       for (;;) {
-        const { data, error } = await supabase
+        const { data, error } = await db
           .from('service_songs')
           .select('song_id, service_id')
           .eq('status', 'sung')
@@ -54,7 +54,7 @@ export function useServices(locationId?: string) {
   return useQuery({
     queryKey: qk.services(locationId),
     queryFn: async () => {
-      let q = supabase
+      let q = db
         .from('services')
         .select('id, date, start_time, notes, location_id, category_id, worship_leader_id, location:locations(id, name), category:service_categories(id, name), leader:worship_leaders(id, name)')
         // Najnowsze pierwsze, a w obrębie dnia — najpóźniejsze. `created_at`
@@ -76,7 +76,7 @@ export function useService(serviceId: string | null) {
     queryKey: ['service', serviceId],
     enabled: !!serviceId,
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('services')
         .select('id, date, start_time, notes, location_id, category_id, worship_leader_id, location:locations(id, name), category:service_categories(id, name), leader:worship_leaders(id, name)')
         .eq('id', serviceId!)
@@ -91,7 +91,7 @@ export function useUpdateService() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async ({ id, ...patch }: UpdateServiceInput) => {
-      const { error } = await supabase.from('services').update(patch).eq('id', id)
+      const { error } = await db.from('services').update(patch).eq('id', id)
       if (error) throw error
     },
     onMutate: async ({ id, date, start_time, location_id, category_id, worship_leader_id }) => {
@@ -124,7 +124,7 @@ export function useDeleteService() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (id: string) => {
-      const { error } = await supabase.from('services').delete().eq('id', id)
+      const { error } = await db.from('services').delete().eq('id', id)
       if (error) throw error
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: qk.servicesAll() }),
@@ -136,7 +136,7 @@ export function useServiceSongs(serviceId: string | null) {
     queryKey: qk.serviceSongs(serviceId ?? ''),
     enabled: !!serviceId,
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('service_songs')
         .select('id, service_id, song_id, status, song_order, added_at, song:songs(id, collection_id, number, title, author, original_key, minor, collection:collections(id, name, short_name))')
         .eq('service_id', serviceId!)
@@ -156,7 +156,7 @@ export function useServiceSongCounts(serviceIds: string[]) {
     queryKey: qk.serviceSongCounts(serviceIds),
     enabled: serviceIds.length > 0,
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('service_songs')
         .select('service_id, status')
         .in('service_id', serviceIds)
@@ -188,7 +188,7 @@ export function useTodayServiceSongIds() {
     queryKey: ['today-service-songs', [...todayIds].sort()],
     enabled: todayIds.length > 0,
     queryFn: async () => {
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('service_songs')
         .select('song_id, status')
         .in('service_id', todayIds)
@@ -210,7 +210,7 @@ export function useCreateService() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (input: CreateServiceInput) => {
-      const { data, error } = await supabase.from('services').insert(input).select('id').single()
+      const { data, error } = await db.from('services').insert(input).select('id').single()
       if (error) throw error
       return data.id as string
     },
@@ -222,7 +222,7 @@ export function useAddServiceSong() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async (input: AddServiceSongInput) => {
-      const { data, error } = await supabase.from('service_songs').insert(input).select('id').single()
+      const { data, error } = await db.from('service_songs').insert(input).select('id').single()
       if (error) throw error
       return data.id as string
     },
@@ -245,14 +245,14 @@ export function useMarkSongSung() {
   return useMutation({
     mutationFn: async ({ service_id, song_id, planned_id, song_order }: MarkSongSungInput) => {
       if (planned_id) {
-        const { error } = await supabase
+        const { error } = await db
           .from('service_songs')
           .update({ status: 'sung', song_order })
           .eq('id', planned_id)
         if (error) throw error
         return planned_id
       }
-      const { data, error } = await supabase
+      const { data, error } = await db
         .from('service_songs')
         .insert({ service_id, song_id, status: 'sung', song_order })
         .select('id')
@@ -285,7 +285,7 @@ export function useUpdateServiceSong() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async ({ id, ...patch }: UpdateServiceSongInput & { service_id: string }) => {
-      const { error } = await supabase.from('service_songs').update(patch).eq('id', id)
+      const { error } = await db.from('service_songs').update(patch).eq('id', id)
       if (error) throw error
     },
     onMutate: async ({ service_id, id, ...patch }) => {
@@ -309,7 +309,7 @@ export function useRemoveServiceSong() {
   const qc = useQueryClient()
   return useMutation({
     mutationFn: async ({ id }: { id: string; service_id: string }) => {
-      const { error } = await supabase.from('service_songs').delete().eq('id', id)
+      const { error } = await db.from('service_songs').delete().eq('id', id)
       if (error) throw error
     },
     onMutate: async ({ id, service_id }) => {
@@ -351,7 +351,7 @@ export function useUpdateServiceNotes() {
     // powrót aplikacji na wierzch i zdarzenie `online`.
     networkMode: 'always',
     mutationFn: async ({ id, notes }: { id: string; notes: string }) => {
-      const { error } = await supabase.from('services').update({ notes }).eq('id', id)
+      const { error } = await db.from('services').update({ notes }).eq('id', id)
       if (error) throw error
     },
     onMutate: async ({ id, notes }) => {
@@ -373,7 +373,7 @@ export function useUpdateServiceNotes() {
 /**
  * Najczęściej śpiewane pieśni — widget na pulpicie.
  *
- * Liczy funkcja SQL `get_top_sung` (patrz `supabase/03_rpc.sql`): pulpit jest
+ * Liczy funkcja SQL `get_top_sung` (patrz `db/migrations/001_app.sql`): pulpit jest
  * ekranem startowym, więc nie chcemy ściągać tu całego śpiewnika po to, żeby
  * pokazać pięć wierszy. Z parametrów funkcji używamy już tylko lokalizacji —
  * pozostałe filtry statystyk zniknęły razem z ich ustawieniami.
@@ -382,7 +382,7 @@ export function useTopSung(locationId?: string, limit = 5) {
   return useQuery({
     queryKey: [...qk.topSung(locationId), limit],
     queryFn: async () => {
-      const { data, error } = await supabase.rpc('get_top_sung', {
+      const { data, error } = await db.rpc('get_top_sung', {
         p_location_id: locationId ?? null,
         p_leader_id: null,
         p_months: null,
