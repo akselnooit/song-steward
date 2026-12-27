@@ -59,8 +59,15 @@ case "${1:-}" in
   supabase)
     ask_secret 'Wklej adres postgresql://backup_ro... i naciśnij Enter'
     printf '%s' "$secret" | grep -Eq "^postgres(ql)?://[^']+$" || { echo 'To nie wygląda na adres bazy. Nic nie zmieniam.'; exit 1; }
+    # Panel Supabase podaje adres właściciela bazy; tu wystarcza rola tylko do odczytu.
+    secret=$(printf '%s' "$secret" | sed 's#//postgres\.#//backup_ro.#')
+    echo 'Sprawdzam połączenie...'
+    if ! PGURL="$secret" docker run --rm --env PGURL postgres:18-alpine sh -c 'psql "$PGURL" -qAtc "SELECT 1"' > /dev/null 2>&1; then
+      echo 'Supabase odrzuca ten adres albo hasło roli backup_ro. Nic nie zapisuję.'
+      exit 1
+    fi
     printf '%s' "$secret" > .supabase-url
-    echo 'Zapisane. Dane przenosi ./import.sh'
+    echo 'Zapisane, połączenie działa. Dane przenosi ./import.sh'
     ;;
   *) sed -n '2,7p' "$0"; exit 1 ;;
 esac
