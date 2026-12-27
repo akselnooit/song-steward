@@ -34,6 +34,7 @@ export async function sweep(): Promise<void> {
   await pool.query(`DELETE FROM auth.challenges WHERE created_at < now() - interval '1 hour'`)
   await pool.query(`DELETE FROM auth.telegram_requests WHERE created_at < now() - interval '1 hour'`)
   await pool.query(`DELETE FROM auth.email_codes WHERE created_at < now() - interval '1 day'`)
+  await pool.query(`DELETE FROM auth.users WHERE requested_at < now() - interval '30 days'`)
   await pool.query(`DELETE FROM auth.invites WHERE expires_at < now()`)
   await pool.query(`DELETE FROM auth.sessions WHERE last_seen_at < now() - interval '400 days'`)
 }

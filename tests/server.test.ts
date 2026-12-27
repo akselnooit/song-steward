@@ -1,6 +1,8 @@
-import './env.ts'
+import { backupKey } from './env.ts'
 import assert from 'node:assert/strict'
+import crypto from 'node:crypto'
 import { after, before, beforeEach, mock, test } from 'node:test'
+import { Decrypter } from 'age-encryption'
 import nodemailer from 'nodemailer'
 import { SoftwarePasskey } from './passkey.ts'
 
@@ -11,16 +13,42 @@ mock.method(nodemailer, 'createTransport', () => ({ sendMail: async (mail: { to:
 const telegramCalls: { method: string; body: any }[] = []
 const realFetch = globalThis.fetch
 globalThis.fetch = async (url, init) => {
+  if (String(url).includes('googleapis.com')) return googleDrive(String(url), init)
   const method = /api\.telegram\.org\/bot[^/]+\/(\w+)/.exec(String(url))?.[1]
   if (!method) return realFetch(url, init)
   telegramCalls.push({ method, body: JSON.parse(String(init?.body ?? '{}')) })
   return Response.json({ ok: true, result: method === 'getMe' ? { username: 'test_bot' } : {} })
 }
 
+// Udawany Dysk Google: pamięta pliki i liczy sumy kontrolne jak prawdziwy.
+const drive = { files: [] as { id: string; name: string; createdTime: string; data: Buffer }[], corrupt: false, deleted: [] as string[] }
+async function googleDrive(url: string, init?: RequestInit): Promise<Response> {
+  if (url.includes('/token')) return Response.json({ access_token: 'dostep', refresh_token: 'staly' })
+  if (url.includes('/about')) return Response.json({ user: { emailAddress: 'szef@zbor.test' } })
+  if (url.includes('/upload/')) {
+    const body = Buffer.from(init!.body as Uint8Array)
+    const parts = body.toString('latin1').split('\r\n\r\n')
+    const meta = JSON.parse(parts[1].split('\r\n--')[0])
+    const start = body.indexOf('application/octet-stream\r\n\r\n') + 28
+    const data = body.subarray(start, body.lastIndexOf('\r\n--'))
+    const id = `plik${drive.files.length}`
+    drive.files.push({ id, name: meta.name, createdTime: new Date().toISOString(), data })
+    const md5Checksum = drive.corrupt ? 'inna' : crypto.createHash('md5').update(data).digest('hex')
+    return Response.json({ id, webViewLink: `https://drive.google.com/${id}`, md5Checksum })
+  }
+  if (init?.method === 'DELETE') {
+    drive.deleted.push(url.split('/').at(-1)!)
+    return new Response(null, { status: 204 })
+  }
+  if (init?.method === 'POST') return Response.json({ id: 'folder', webViewLink: 'https://drive.google.com/folder' })
+  return Response.json({ files: url.includes('appProperties') ? [] : drive.files })
+}
+
 const { app } = await import('../server/app.ts')
 const { hashOf, pool } = await import('../server/db.ts')
 const { createInvite } = await import('../server/invites.ts')
-const { connectBot } = await import('../server/telegram.ts')
+const { connectBot } = await import('../server/bot.ts')
+const { expired, connectUrl, finishConnect, uploadBackup } = await import('../server/drive.ts')
 const { createUser } = await import('../server/users.ts')
 
 /** Przeglądarka: pamięta ciasteczko i wysyła je dalej. */
@@ -59,7 +87,7 @@ async function admin() {
 const secret = hashOf('song-steward-webhook:123456:test')
 const fromTelegram = (update: object) =>
   new Browser().call('POST', '/api/telegram', update, { 'x-telegram-bot-api-secret-token': secret, origin: '' })
-const press = (id: string, answer: 'yes' | 'no', from: number) =>
+const press = (id: string, answer: 'yes' | 'no' | 'approve' | 'reject', from: number) =>
   fromTelegram({ callback_query: { id: '1', data: `${answer}:${id}`, from: { id: from, username: 'edwin' }, message: { message_id: 1, chat: { id: from } } } })
 
 before(connectBot)
@@ -276,4 +304,150 @@ test('dane: zapis, błąd unikalności i funkcja statystyk działają przez Post
   assert.equal(again.data.code, '23505')   // na tym kodzie opiera się komunikat w Ustawieniach
   assert.equal((await browser.call('DELETE', `/rest/v1/locations?name=eq.${encodeURIComponent(name)}`)).status, 204)
   assert.equal((await browser.post('/rest/v1/rpc/get_top_sung', { p_limit: 5 })).status, 200)
+})
+
+// ── Prośby o dostęp ──────────────────────────────────────────────
+
+async function adminWithTelegram() {
+  const boss = await admin()
+  await pool.query("UPDATE auth.users SET telegram_id = '1' WHERE id = $1", [boss.id])
+  return boss
+}
+const pendingId = async (name: string) => (await pool.query('SELECT id FROM auth.users WHERE name = $1 AND requested_at IS NOT NULL', [name])).rows[0]?.id
+const settle = () => new Promise(resolve => setTimeout(resolve, 60))   // powiadomienia idą w tle
+
+async function askWithPasskey(name: string) {
+  const browser = new Browser()
+  const passkey = new SoftwarePasskey()
+  const options = await browser.post('/api/request/passkey/options', { name })
+  const result = await browser.post('/api/request/passkey', { response: passkey.register(options.data) })
+  await settle()
+  return { browser, passkey, result }
+}
+
+test('prośba kluczem: nic nie otwiera, administrator dostaje pytanie, akceptacja wpuszcza', async () => {
+  await adminWithTelegram()
+  const { browser, passkey, result } = await askWithPasskey('Jan Nowy')
+  assert.equal(result.status, 200)
+  assert.deepEqual((await browser.call('GET', '/api/me')).data, { user: null, pending: true })
+  for (const path of ['/rest/v1/songs', '/api/account', '/api/users', '/api/backups']) {
+    assert.equal((await browser.call('GET', path)).status, 401, path)
+  }
+  // Ponowne logowanie tym kluczem też nie omija akceptacji.
+  const again = new Browser()
+  await again.post('/api/login/passkey', { response: passkey.login((await again.post('/api/login/passkey/options')).data) })
+  assert.equal((await again.call('GET', '/rest/v1/songs')).status, 401)
+
+  const id = await pendingId('Jan Nowy')
+  const question = telegramCalls.find(c => c.method === 'sendMessage' && c.body.chat_id === 1)!
+  assert.ok(question.body.text.includes('Jan Nowy'))
+  assert.equal(question.body.reply_markup.inline_keyboard[0][0].callback_data, `approve:${id}`)
+
+  await press(id, 'approve', 99)   // ktoś obcy
+  assert.equal(await browser.me(), null)
+  await press(id, 'approve', 1)
+  assert.equal((await browser.me()).name, 'Jan Nowy')
+  assert.equal((await browser.me()).isAdmin, false)
+  assert.equal((await browser.call('GET', '/rest/v1/songs')).status, 200)
+  await press(id, 'reject', 1)     // spóźnione kliknięcie nie usuwa przyjętego konta
+  assert.equal((await browser.me()).name, 'Jan Nowy')
+})
+
+test('prośba: odrzucenie usuwa konto, a czekający nie zaakceptuje sam siebie', async () => {
+  const { browser: boss } = await adminWithTelegram()
+  const { browser } = await askWithPasskey('Jan Nowy')
+  const id = await pendingId('Jan Nowy')
+  assert.equal((await browser.post(`/api/users/${id}/decide`, { approve: true })).status, 401)
+  assert.equal((await boss.call('GET', '/api/users')).data[0].name, 'Jan Nowy')
+  assert.equal((await boss.post(`/api/users/${id}/decide`, { approve: false })).status, 200)
+  assert.deepEqual((await browser.call('GET', '/api/me')).data, { user: null, pending: false })
+  assert.equal((await boss.post(`/api/users/${id}/decide`, { approve: true })).status, 409)
+})
+
+test('prośba przez Telegram i e-mail; kto ma konto, po prostu się loguje', async () => {
+  await adminWithTelegram()
+  const viaTelegram = async () => {
+    const browser = new Browser()
+    const request = (await browser.post('/api/request/telegram', { name: 'Ola Telegram' })).data
+    await press(request.id, 'yes', 5)
+    assert.equal((await browser.post('/api/telegram/answer', request)).data.state, 'confirmed')
+    return browser
+  }
+  const ola = await viaTelegram()
+  assert.equal((await ola.call('GET', '/api/me')).data.pending, true)
+  await settle()
+  await press(await pendingId('Ola Telegram'), 'approve', 1)
+  assert.ok(telegramCalls.some(c => c.method === 'sendMessage' && c.body.chat_id === 5 && c.body.text.includes('dostęp')))
+  assert.equal((await (await viaTelegram()).me()).name, 'Ola Telegram')
+
+  const ewa = new Browser()
+  const request = (await ewa.post('/api/request/email', { name: 'Ewa Mailowa', email: 'ewa@zbor.test' })).data
+  assert.equal((await ewa.call('GET', '/api/me')).data.pending, false, 'konto powstaje dopiero po potwierdzeniu adresu')
+  await ewa.post('/api/login/email/verify', { ...request, code: /\d{6}/.exec(mails.at(-1)!.text)![0] })
+  assert.equal((await ewa.call('GET', '/api/me')).data.pending, true)
+  await press(await pendingId('Ewa Mailowa'), 'approve', 1)
+  assert.equal((await ewa.me()).name, 'Ewa Mailowa')
+  assert.ok(mails.at(-1)!.text.includes('zaakceptował'))
+})
+
+test('prośba: imię nie może być linkiem, a kolejka ma granicę', async () => {
+  for (const name of ['', 'x', 'http://zlo.test', 'Kliknij @bot', 'A'.repeat(61)]) {
+    assert.equal((await new Browser().post('/api/request/passkey/options', { name })).status, 400, name)
+  }
+  for (let i = 0; i < 10; i++) await createPending(i)
+  assert.equal((await new Browser().post('/api/request/telegram', { name: 'Jedenasty' })).status, 429)
+})
+const createPending = (i: number) => pool.query('INSERT INTO auth.users (name, requested_at) VALUES ($1, now())', [`Osoba ${i}`])
+
+// ── Kopie na Dysku Google ────────────────────────────────────────
+
+test('Dysk: łączy tylko administrator, link powrotny działa raz', async () => {
+  const { browser, id } = await admin()
+  const edwin = new Browser()
+  await join(edwin, await createInvite(await createUser({ name: 'Edwin', email: null, leaderId: null })))
+  assert.equal((await edwin.post('/api/drive/connect')).status, 403)
+  assert.equal((await edwin.call('GET', '/api/backups')).status, 403)
+  const url = new URL((await browser.post('/api/drive/connect')).data.url)
+  assert.equal(url.searchParams.get('scope'), 'https://www.googleapis.com/auth/drive.file')
+  const state = url.searchParams.get('state')!
+  await assert.rejects(finishConnect('zgadniety', 'kod'))
+  assert.equal((await app.request(`http://localhost:3000/api/drive/callback?state=${state}&code=kod`)).status, 200)
+  await assert.rejects(finishConnect(state, 'kod'))
+  const status = (await browser.call('GET', '/api/backups')).data
+  assert.deepEqual(status.drive, { folderUrl: 'https://drive.google.com/folder', account: 'szef@zbor.test' })
+  assert.ok(await connectUrl(id))
+})
+
+test('Dysk: kopia jest zaszyfrowana, da się ją odczytać kluczem i tylko sprawdzona liczy się jako udana', async () => {
+  const { browser } = await admin()
+  await pool.query("INSERT INTO auth.drive (refresh_token, folder_id, folder_url) VALUES ('x', 'folder', 'u') ON CONFLICT DO NOTHING")
+  await pool.query('DELETE FROM auth.backups')
+  drive.files = []
+  const dump = crypto.randomBytes(5000)
+  assert.equal(await uploadBackup(dump, '2027-01-31'), true)
+  const [file] = drive.files
+  assert.equal(file.name, 'song-steward-2027-01-31.sql.gz.age')
+  assert.equal(file.data.includes(dump.subarray(0, 32)), false)
+  const decrypter = new Decrypter()
+  decrypter.addIdentity(backupKey)
+  assert.deepEqual(Buffer.from(await decrypter.decrypt(new Uint8Array(file.data))), dump)
+  drive.corrupt = true
+  await assert.rejects(uploadBackup(dump, '2027-02-01'))
+  drive.corrupt = false
+  assert.equal((await browser.call('GET', '/api/backups')).data.backups.length, 1)
+})
+
+test('Dysk: zostaje 7 dni, 4 niedziele i 12 początków miesiąca; obcych plików nie rusza', () => {
+  const files = Array.from({ length: 420 }, (_, i) => {
+    const date = new Date(Date.UTC(2027, 5, 30) - i * 86_400_000).toISOString().slice(0, 10)
+    return { name: `song-steward-${date}.sql.gz.age`, createdTime: date }
+  })
+  const old = new Set(expired([...files, { name: 'notatki.txt', createdTime: '2020' }]).map(f => f.name))
+  const kept = files.filter(f => !old.has(f.name)).map(f => f.name.slice(13, 23))
+  assert.equal(old.has('notatki.txt'), false)
+  assert.deepEqual(kept.slice(0, 7), ['2027-06-30', '2027-06-29', '2027-06-28', '2027-06-27', '2027-06-26', '2027-06-25', '2027-06-24'])
+  assert.deepEqual(kept.filter(d => new Date(d).getUTCDay() === 0).slice(0, 4), ['2027-06-27', '2027-06-20', '2027-06-13', '2027-06-06'])
+  assert.equal(kept.filter(d => d.endsWith('-01')).length, 12)
+  const twice = expired([{ name: files[0].name, createdTime: 'b' }, { name: files[0].name, createdTime: 'a' }])
+  assert.deepEqual(twice.map(f => f.createdTime), ['a'])
 })

@@ -8,6 +8,8 @@ export interface AppUser {
   email: string | null
   isAdmin: boolean
   blocked: boolean
+  /** Data prośby o dostęp; `null` = konto już przyjęte. */
+  requestedAt: string | null
   telegram: boolean
   passkeys: number
   sessions: number
@@ -40,5 +42,6 @@ export const useCreateUser = () => useUserMutation((input: UserInput) => api<{ i
 export const useUpdateUser = () => useUserMutation(({ id, ...input }: UserInput & { id: string }) => api(`users/${id}`, input, 'PUT'))
 export const useInviteUser = () => useUserMutation((id: string) => api<{ inviteUrl: string }>(`users/${id}/invite`, {}))
 export const useBlockUser = () => useUserMutation(({ id, blocked }: { id: string; blocked: boolean }) => api(`users/${id}/block`, { blocked }))
+export const useDecideUser = () => useUserMutation(({ id, approve }: { id: string; approve: boolean }) => api(`users/${id}/decide`, { approve }))
 export const useLogoutUser = () => useUserMutation((id: string) => api(`users/${id}/logout`, {}))
 export const useDeleteUser = () => useUserMutation((id: string) => api(`users/${id}`, undefined, 'DELETE'))

@@ -33,7 +33,7 @@ W panelu Tailscale wyłącz dla tej maszyny wygasanie klucza, inaczej aplikacja 
 
 ## Sekrety
 
-`./set-secret.sh telegram`, `./set-secret.sh email`, `./set-secret.sh supabase`. Wpisuje je właściciel, nigdy przez czat.
+`./set-secret.sh telegram`, `./set-secret.sh email`, `./set-secret.sh google`, `./set-secret.sh supabase`. Wpisuje je właściciel, nigdy przez czat.
 
 ## Kopie
 
@@ -43,6 +43,18 @@ Co noc i przed każdą nową wersją, 30 dni wstecz. Przywrócenie nadpisuje obe
 docker compose stop web rest
 gzip -dc backups/2027-01-31.sql.gz | docker compose exec -T database psql -v ON_ERROR_STOP=1 -1 -U songsteward songsteward
 docker compose up -d
+```
+
+### Kopie na Dysku Google
+
+Klient OAuth typu „Aplikacja internetowa” z adresem powrotnym `<PUBLIC_URL>/api/drive/callback`, `./set-secret.sh google`
+i w `.env` `BACKUP_AGE_RECIPIENT=age1...` (klucz publiczny). Potem w aplikacji: Ustawienia → Kopie zapasowe → Połącz Dysk Google.
+Aplikacja widzi na Dysku tylko pliki, które sama utworzyła.
+
+Odczytanie wymaga klucza prywatnego, którego na serwerze nie ma:
+
+```bash
+age -d -i klucz-prywatny.txt song-steward-2027-01-31.sql.gz.age > kopia.sql.gz   # dalej jak wyżej
 ```
 
 ## Nikt nie może się zalogować

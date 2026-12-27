@@ -3,7 +3,7 @@
 > Wklej ten plik do **korzenia repozytorium** nowego brancha. Claude Code czyta go automatycznie i traktuje jako stałe instrukcje projektu.
 
 ## Co budujemy
-Przebudowa aplikacji **Song Steward** — mobilna PWA dla prowadzących uwielbienie. Mobile-first, używana jedną ręką na scenie, często w półmroku. Cała aplikacja za logowaniem (klucz/Face ID, Telegram albo kod z maila, tylko na zaproszenie). Jedna wspólna przestrzeń danych dla zespołu. **UI po polsku.**
+Przebudowa aplikacji **Song Steward** — mobilna PWA dla prowadzących uwielbienie. Mobile-first, używana jedną ręką na scenie, często w półmroku. Cała aplikacja za logowaniem (klucz/Face ID, Telegram albo kod z maila; nowe konta zaprasza lub zatwierdza administrator). Jedna wspólna przestrzeń danych dla zespołu. **UI po polsku.**
 
 ## Stack (ustalony — trzymaj się go)
 - **Vite + React + TypeScript**

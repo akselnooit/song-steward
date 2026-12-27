@@ -6,7 +6,7 @@ import { ErrorNote } from '../components/AuthFrame'
 import { useCurrentUser } from '../hooks/useCurrentUser'
 import { messageOf } from '../lib/api'
 import {
-  useBlockUser, useCreateUser, useDeleteUser, useInviteUser, useLogoutUser, useUpdateUser, useUsers,
+  useBlockUser, useCreateUser, useDecideUser, useDeleteUser, useInviteUser, useLogoutUser, useUpdateUser, useUsers,
   useWorshipLeaders, type AppUser,
 } from '../lib/queries'
 
@@ -171,9 +171,12 @@ export function Users() {
   const { user: me } = useCurrentUser()
   const { data: users = [], error, isPending } = useUsers(!!me?.isAdmin)
   const [open, setOpen] = useState<string | 'new' | null>(null)
+  const decide = useDecideUser()
 
   if (!me?.isAdmin) return <Navigate to="/settings" replace />
-  const selected = users.find(u => u.id === open) ?? null
+  const requests = users.filter(u => u.requestedAt)
+  const accepted = users.filter(u => !u.requestedAt)
+  const selected = accepted.find(u => u.id === open) ?? null
 
   return (
     <div className="screen" style={{ paddingTop: 0 }}>
@@ -189,11 +192,30 @@ export function Users() {
           <UserPlus size={18} strokeWidth={1.7} /> Zaproś osobę
         </button>
         {error && <ErrorNote>{messageOf(error)}</ErrorNote>}
+        {decide.error && <ErrorNote>{messageOf(decide.error)}</ErrorNote>}
+        {requests.length > 0 && (
+          <>
+            <div className="t-label" style={{ marginBottom: 10 }}>Proszą o dostęp</div>
+            {requests.map(u => (
+              <div key={u.id} className="card" style={{ padding: 14, marginBottom: 12, borderColor: 'var(--accent-bd)' }}>
+                <div style={{ fontWeight: 600, fontSize: 15 }}>{u.name}</div>
+                <div style={{ fontSize: 12.5, color: 'var(--text-3)', margin: '2px 0 12px' }}>
+                  {new Date(u.requestedAt!).toLocaleDateString('pl-PL')}, logowanie: {u.email ?? methodsOf(u)}
+                </div>
+                <div style={{ display: 'flex', gap: 8 }}>
+                  <button className="btn btn-primary" style={{ flex: 1 }} disabled={decide.isPending} onClick={() => decide.mutate({ id: u.id, approve: true })}>Zaakceptuj</button>
+                  <button className="btn btn-ghost" style={{ flex: 1 }} disabled={decide.isPending} onClick={() => decide.mutate({ id: u.id, approve: false })}>Odrzuć</button>
+                </div>
+              </div>
+            ))}
+            <div className="t-label" style={{ margin: '20px 0 10px' }}>Mają dostęp</div>
+          </>
+        )}
         {isPending && <div className="hint">Wczytuję…</div>}
-        {users.length > 0 && (
+        {accepted.length > 0 && (
           <div className="card" style={{ overflow: 'hidden' }}>
             <div className="list-rows">
-              {users.map(u => (
+              {accepted.map(u => (
                 <button key={u.id} onClick={() => setOpen(u.id)}
                   style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 12, padding: '12px 14px', minHeight: 60, textAlign: 'left', background: 'none', cursor: 'pointer', color: 'var(--text)', opacity: u.blocked ? 0.6 : 1 }}>
                   <div style={{ flex: 1, minWidth: 0 }}>

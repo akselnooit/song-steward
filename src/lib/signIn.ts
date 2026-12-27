@@ -30,6 +30,13 @@ export async function addPasskey(invite?: string): Promise<void> {
   await api('account/passkey', { invite, response })
 }
 
+/** Zakłada klucz do nowego konta, które czeka potem na akceptację administratora. */
+export async function requestWithPasskey(name: string): Promise<void> {
+  const optionsJSON = await api<RegJson>('request/passkey/options', { name })
+  const response = await startRegistration({ optionsJSON }).catch(explain)
+  await api('request/passkey', { response })
+}
+
 // ── Rozpoczęte logowanie ─────────────────────────────────────────
 // iPhone potrafi ubić aplikację w tle, gdy ktoś przechodzi do Telegrama albo
 // poczty. Zapamiętana prośba pozwala po powrocie dokończyć zamiast zaczynać od nowa.

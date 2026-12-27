@@ -2,7 +2,7 @@ import { serve } from '@hono/node-server'
 import { app } from './app.ts'
 import { config, telegramReady } from './config.ts'
 import { pool, sweep } from './db.ts'
-import { connectBot } from './telegram.ts'
+import { connectBot } from './bot.ts'
 
 const server = serve({ fetch: app.fetch, port: config.port, hostname: '0.0.0.0' }, () => {
   console.log(`[server] działa na porcie ${config.port}, wersja ${config.version}`)

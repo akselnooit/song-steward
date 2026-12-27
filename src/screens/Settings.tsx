@@ -6,6 +6,7 @@ import { PremiumThanks } from '../components/PremiumThanks'
 import { useTheme } from '../hooks/useTheme'
 import { useLocationFilter } from '../hooks/useLocationFilter'
 import { AccountCard } from '../components/AccountCard'
+import { BackupsCard } from '../components/BackupsCard'
 import { useCurrentUser } from '../hooks/useCurrentUser'
 import { api } from '../lib/api'
 import { signedOut } from '../lib/session'
@@ -15,7 +16,7 @@ import {
   useAddLocation, useRenameLocation, useDeleteLocation,
   useAddServiceCategory, useRenameServiceCategory, useDeleteServiceCategory,
   useAddWorshipLeader, useRenameWorshipLeader, useDeleteWorshipLeader,
-  useAddTag, useRenameTag, useDeleteTag,
+  useAddTag, useRenameTag, useDeleteTag, useUsers,
 } from '../lib/queries'
 
 // ── DictEditor Sheet ─────────────────────────────────────────────
@@ -403,6 +404,8 @@ export function Settings() {
   const [premiumOpen, setPremiumOpen] = useState(false)
   const [logoutError, setLogoutError] = useState(false)
   const { user } = useCurrentUser()
+  const { data: users = [] } = useUsers(!!user?.isAdmin)
+  const requestCount = users.filter(u => u.requestedAt).length
 
   // Ponów intencję nawigacji przy KAŻDYM wejściu na ekran (routerLoc.key jest
   // unikatowy dla wpisu w historii). Inicjalizator useState czyta routerState
@@ -480,11 +483,15 @@ export function Settings() {
                 </div>
                 <div style={{ flex: 1 }}>
                   <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--text)' }}>Użytkownicy</div>
-                  <div className="count-line">Zaproszenia, konta i dostęp</div>
+                  <div className="count-line">{requestCount ? 'Ktoś czeka na akceptację' : 'Zaproszenia, konta i dostęp'}</div>
                 </div>
+                {requestCount > 0 && (
+                  <span style={{ background: 'var(--accent)', color: 'var(--accent-contrast)', fontSize: 12, fontWeight: 700, padding: '3px 10px', borderRadius: 'var(--r-pill)' }}>{requestCount}</span>
+                )}
                 <ChevronRight size={16} strokeWidth={1.7} style={{ color: 'var(--text-3)' }} />
               </button>
             )}
+            {user?.isAdmin && <BackupsCard />}
 
             {/* dictionaries */}
             <div className="t-label" style={{ marginBottom: 10 }}>Słowniki danych</div>

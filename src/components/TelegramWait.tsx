@@ -9,7 +9,7 @@ type State = 'waiting' | 'confirmed' | 'refused' | 'expired' | 'unknown' | 'take
 const FAILED: Partial<Record<State, string>> = {
   refused: 'Logowanie odrzucono w Telegramie.',
   expired: 'Prośba wygasła. Zacznij jeszcze raz.',
-  unknown: 'To konto Telegram nie jest połączone z żadnym użytkownikiem. Poproś administratora o zaproszenie.',
+  unknown: 'To konto Telegram nie jest połączone z żadnym użytkownikiem. Jeśli nie masz jeszcze konta, wybierz „Poproś o dostęp”.',
   taken: 'To konto Telegram jest już połączone z innym użytkownikiem.',
 }
 

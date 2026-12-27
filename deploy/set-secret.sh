@@ -3,6 +3,7 @@
 # i nie zostawia w historii poleceń.
 #   ./set-secret.sh telegram    token bota od @BotFather
 #   ./set-secret.sh email       skrzynka Gmail, z której idą kody (hasło aplikacji)
+#   ./set-secret.sh google      klient OAuth z Google Cloud (kopie na Dysku)
 #   ./set-secret.sh supabase    adres bazy Supabase tylko do odczytu (do przeniesienia danych)
 set -eu
 cd "$(dirname "$0")"
@@ -56,6 +57,17 @@ case "${1:-}" in
     restart_web
     echo "Gotowe: kody będą przychodzić z $address. Zaloguj się kodem, żeby to sprawdzić."
     ;;
+  google)
+    printf 'Identyfikator klienta (…apps.googleusercontent.com): '
+    read -r client
+    ask_secret 'Tajny klucz klienta i Enter'
+    printf '%s' "$client" | grep -Eq '^[0-9a-z-]+\.apps\.googleusercontent\.com$' || { echo 'To nie wygląda na identyfikator klienta. Nic nie zmieniam.'; exit 1; }
+    printf '%s' "$secret" | grep -Eq '^[A-Za-z0-9_-]{20,}$' || { echo 'To nie wygląda na tajny klucz. Nic nie zmieniam.'; exit 1; }
+    save GOOGLE_CLIENT_ID "$client"
+    save GOOGLE_CLIENT_SECRET "$secret"
+    restart_web
+    echo 'Gotowe. Teraz w aplikacji: Ustawienia, Kopie zapasowe, Połącz Dysk Google.'
+    ;;
   supabase)
     ask_secret 'Wklej adres postgresql://backup_ro... i naciśnij Enter'
     printf '%s' "$secret" | grep -Eq "^postgres(ql)?://[^']+$" || { echo 'To nie wygląda na adres bazy. Nic nie zmieniam.'; exit 1; }
@@ -69,5 +81,5 @@ case "${1:-}" in
     printf '%s' "$secret" > .supabase-url
     echo 'Zapisane, połączenie działa. Dane przenosi ./import.sh'
     ;;
-  *) sed -n '2,7p' "$0"; exit 1 ;;
+  *) sed -n '2,8p' "$0"; exit 1 ;;
 esac

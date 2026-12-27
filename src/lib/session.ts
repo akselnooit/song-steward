@@ -7,8 +7,8 @@ export interface SessionUser {
   leader: { id: string; name: string } | null
 }
 
-// `undefined` = jeszcze nie wiadomo, `null` = niezalogowany.
-type State = SessionUser | null | undefined
+// `undefined` = jeszcze nie wiadomo, `null` = niezalogowany, `pending` = czeka na akceptację administratora.
+type State = SessionUser | 'pending' | null | undefined
 
 /**
  * Właściwa sesja to ciasteczko, którego JavaScript nie widzi. Tutaj leży tylko
@@ -31,7 +31,7 @@ const listeners = new Set<() => void>()
 function set(next: State) {
   state = next
   try {
-    if (next) localStorage.setItem(KEY, JSON.stringify(next))
+    if (next && next !== 'pending') localStorage.setItem(KEY, JSON.stringify(next))
     else localStorage.removeItem(KEY)
   } catch { /* tryb prywatny: działamy bez kopii */ }
   listeners.forEach(l => l())
@@ -44,7 +44,8 @@ export async function refreshSession(): Promise<void> {
   try {
     const response = await fetch('/api/me', { cache: 'no-store' })
     if (!response.ok) throw new Error()
-    set((await response.json()).user)
+    const { user, pending } = await response.json()
+    set(pending ? 'pending' : user)
   } catch {
     if (state === undefined) set(null)
   }

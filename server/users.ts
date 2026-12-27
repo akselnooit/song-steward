@@ -5,14 +5,14 @@ export interface UserInput { name: string; email: string | null; leaderId: strin
 
 export async function listUsers() {
   const { rows } = await pool.query(`
-    SELECT u.id, u.name, u.email, u.is_admin AS "isAdmin", u.blocked_at IS NOT NULL AS blocked,
+    SELECT u.id, u.name, u.email, u.is_admin AS "isAdmin", u.blocked_at IS NOT NULL AS blocked, u.requested_at AS "requestedAt",
            u.telegram_id IS NOT NULL AS telegram, l.id AS "leaderId", l.name AS "leaderName",
            (SELECT count(*)::int FROM auth.passkeys p WHERE p.user_id = u.id) AS passkeys,
            (SELECT count(*)::int FROM auth.sessions s WHERE s.user_id = u.id) AS sessions,
            (SELECT max(s.last_seen_at) FROM auth.sessions s WHERE s.user_id = u.id) AS "lastSeenAt",
            (SELECT i.expires_at FROM auth.invites i WHERE i.user_id = u.id AND i.expires_at > now()) AS "inviteExpiresAt"
       FROM auth.users u LEFT JOIN public.worship_leaders l ON l.auth_user_id = u.id
-     ORDER BY u.name`)
+     ORDER BY u.requested_at IS NULL, u.name`)
   return rows
 }
 

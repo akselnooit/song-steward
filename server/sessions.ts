@@ -45,12 +45,13 @@ export async function endSession(c: Context): Promise<void> {
   if (key) await pool.query('DELETE FROM auth.sessions WHERE key_hash = $1', [hashOf(key)])
 }
 
-export async function currentUser(c: Context): Promise<SessionUser | null> {
+/** Zalogowany, czekający na akceptację albo nikt. Konto oczekujące ma sesję, ale ona niczego nie otwiera. */
+export async function sessionState(c: Context): Promise<SessionUser | 'pending' | null> {
   const key = getCookie(c, COOKIE)
   if (!key) return null
   const hash = hashOf(key)
   const { rows } = await pool.query(
-    `SELECT u.id, u.name, u.is_admin, l.id AS leader_id, l.name AS leader_name,
+    `SELECT u.id, u.name, u.is_admin, u.requested_at IS NOT NULL AS pending, l.id AS leader_id, l.name AS leader_name,
             s.last_seen_at < now() - interval '1 hour' AS stale
        FROM auth.sessions s
        JOIN auth.users u ON u.id = s.user_id
@@ -60,6 +61,7 @@ export async function currentUser(c: Context): Promise<SessionUser | null> {
   )
   const row = rows[0]
   if (!row) return null
+  if (row.pending) return 'pending'
   if (row.stale) {
     await pool.query('UPDATE auth.sessions SET last_seen_at = now() WHERE key_hash = $1', [hash])
     setSessionCookie(c, key)   // kto używa aplikacji, nie wylogowuje się sam z siebie
@@ -70,6 +72,11 @@ export async function currentUser(c: Context): Promise<SessionUser | null> {
     isAdmin: row.is_admin,
     leader: row.leader_id ? { id: row.leader_id, name: row.leader_name } : null,
   }
+}
+
+export async function currentUser(c: Context): Promise<SessionUser | null> {
+  const state = await sessionState(c)
+  return state === 'pending' ? null : state
 }
 
 export async function requireUser(c: Context): Promise<SessionUser> {

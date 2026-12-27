@@ -5,7 +5,7 @@
 
 ## What this app is
 
-A PWA for worship song leaders at an evangelical church in Wrocław. Built with Vite + React 19 + TypeScript and TanStack Query, backed by a small Node server, PostgREST and PostgreSQL 18 on Aksel's home server. Used by Aksel (primary), Edwin and a few other leaders. The whole app is behind invite-only sign-in: passkey (Face ID), Telegram or a one-time e-mail code.
+A PWA for worship song leaders at an evangelical church in Wrocław. Built with Vite + React 19 + TypeScript and TanStack Query, backed by a small Node server, PostgREST and PostgreSQL 18 on Aksel's home server. Used by Aksel (primary), Edwin and a few other leaders. The whole app is behind sign-in, and the admin invites people or approves their requests (`server/requests.ts`): passkey (Face ID), Telegram or a one-time e-mail code.
 
 ## Stack
 
@@ -90,7 +90,7 @@ The database lives on the home server in `~/song-steward` and is reachable only 
 
 - **Reading (diagnostics):** `docker compose exec database psql -U songsteward songsteward` in that folder. Read only; never print `.env`.
 - **Writing:** data changes go through the app; anything else needs Aksel's explicit consent. Schema changes = a new file in `db/migrations/`, applied by the release.
-- **Backup:** nightly and before every release (`deploy/backup.sh`).
+- **Backup:** nightly and before every release (`deploy/backup.sh`); the nightly one also goes encrypted to Google Drive (`server/drive.ts`).
 - `supabase/` and `npm run backup` concern the old Supabase database, kept untouched as a fallback after the move.
 
 PostgREST pagination: max 1000 rows per query. For full table exports use `.range(from, from+999)` in a loop.

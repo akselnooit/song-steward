@@ -258,7 +258,8 @@ song-steward/
 
 ### 5.8 Logowanie (`/login`)
 
-- Tylko na zaproszenie. Administrator tworzy osobę w Ustawieniach → Użytkownicy i wysyła jej jednorazowy link (`/#/invite/…`, 7 dni). Ten sam link odzyskuje utracony dostęp.
+- Bez zgody administratora nikt nie wejdzie. Administrator tworzy osobę w Ustawieniach → Użytkownicy i wysyła jej jednorazowy link (`/#/invite/…`, 7 dni). Ten sam link odzyskuje utracony dostęp.
+- „Poproś o dostęp”: ktoś podaje imię i wybiera sposób logowania, a administrator dostaje w Telegramie przyciski „Zaakceptuj” i „Odrzuć” (to samo w Ustawieniach → Użytkownicy). Do decyzji konto niczego nie otwiera; po akceptacji urządzenie wchodzi samo. Najwyżej 10 próśb naraz, po 30 dniach wygasają.
 - Trzy sposoby: **klucz dostępu** (Face ID, odcisk palca, PIN), **Telegram** (potwierdzenie w bocie z numerem widocznym na ekranie), **6-cyfrowy kod z e-maila** (10 minut, 5 prób). Telegram i e-mail pokazują się tylko, gdy są skonfigurowane na serwerze.
 - Przy kodzie z e-maila odpowiedź jest zawsze taka sama, żeby nie zdradzać, kto ma konto. Ekran przypomina o folderze ze spamem.
 - Własne sposoby logowania: Ustawienia → Twoje konto. Ostatniego nie da się usunąć.
@@ -312,7 +313,7 @@ node data/import-keys.mjs     # tonacje (original_key, minor)
 
 ## 9. Backup, migracje i deployment
 
-**Backup:** co noc i przed każdą nową wersją, 30 dni wstecz, w `~/song-steward/backups` na serwerze.
+**Backup:** co noc i przed każdą nową wersją, 30 dni wstecz, w `~/song-steward/backups` na serwerze. Nocna kopia trafia też na Dysk Google, zaszyfrowana kluczem publicznym `age` (7 dni, 4 niedziele, 12 miesięcy). Ustawienia → Kopie zapasowe (administrator) pokazują udane kopie i otwierają je na Dysku; o nieudanej przychodzi wiadomość w Telegramie.
 
 **Migracje:** nowy plik w `db/migrations/`, tylko addytywny. Uruchamia się sam przed startem nowej wersji, w jednej transakcji.
 

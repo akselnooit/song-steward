@@ -4,15 +4,18 @@ import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { secureHeaders } from 'hono/secure-headers'
 import { z } from 'zod'
+import { botName } from './bot.ts'
 import { config, emailReady, isSecure } from './config.ts'
-import { hashOf, isDuplicate, pool, transaction } from './db.ts'
+import { hashOf, isDuplicate, pool, transaction, type Db } from './db.ts'
+import { backupStatus, connectUrl, finishConnect } from './drive.ts'
 import { sendCode, verifyCode } from './email.ts'
 import { Refusal } from './errors.ts'
 import { consumeInvite, createInvite, invitedUser } from './invites.ts'
-import { loginOptions, registrationOptions, savePasskey, verifyLogin, verifyRegistration } from './passkeys.ts'
+import { loginOptions, registrationOptions, savePasskey, verifyLogin, verifyRegistration, verifyRequest } from './passkeys.ts'
+import { announceRequest, createRequest, decide, personName, refuseWhenFull } from './requests.ts'
 import { proxyRest } from './rest.ts'
-import { currentUser, deviceOf, endSession, requireAdmin, requireUser, startSession } from './sessions.ts'
-import { botConnected, handleUpdate, isFromTelegram, openRequest, pickUpAnswer } from './telegram.ts'
+import { deviceOf, endSession, requireAdmin, requireUser, sessionState, startSession } from './sessions.ts'
+import { handleUpdate, isFromTelegram, openRequest, pickUpAnswer } from './telegram.ts'
 import { createUser, listUsers, loginMethods, setBlocked, updateUser } from './users.ts'
 
 export const app = new Hono()
@@ -60,10 +63,11 @@ app.get('/api/health', async c => {
 
 app.get('/api/me', async c => {
   c.header('Cache-Control', 'no-store')
-  return c.json({ user: await currentUser(c) })
+  const state = await sessionState(c)
+  return c.json(state === 'pending' ? { user: null, pending: true } : { user: state, pending: false })
 })
 
-app.get('/api/login', c => c.json({ telegram: botConnected(), email: emailReady }))
+app.get('/api/login', c => c.json({ telegram: botName() !== null, email: emailReady }))
 
 app.post('/api/logout', async c => {
   await endSession(c)
@@ -77,8 +81,13 @@ app.post('/api/login/email', async c => {
 
 app.post('/api/login/email/verify', async c => {
   const { id, key, code } = await input(c, z.object({ id: z.string(), key: z.string(), code: z.string().max(12) }))
-  await startSession(c, await verifyCode(id, key, code))
-  return c.json({ user: true })
+  const owner = await verifyCode(id, key, code)
+  // Konto mogło powstać między wysłaniem kodu a jego wpisaniem.
+  const { rows } = await pool.query('SELECT id FROM auth.users WHERE email = $1', [owner.email])
+  const userId = owner.userId ?? rows[0]?.id
+  if (userId) await startSession(c, userId)
+  else await enterRequest(c, { name: owner.name!, email: owner.email })
+  return c.json({})
 })
 
 app.post('/api/login/passkey/options', async c => c.json(await loginOptions()))
@@ -86,10 +95,51 @@ app.post('/api/login/passkey/options', async c => c.json(await loginOptions()))
 app.post('/api/login/passkey', async c => {
   const { response } = await input(c, z.object({ response: z.object({ id: z.string(), response: z.object({ clientDataJSON: z.string() }).passthrough() }).passthrough() }))
   await startSession(c, await verifyLogin(response as unknown as AuthenticationResponseJSON))
-  return c.json({ user: true })
+  return c.json({})
 })
 
 app.post('/api/login/telegram', async c => c.json(await openRequest()))
+
+// ── Prośba o dostęp ──────────────────────────────────────────────
+// Te same trzy sposoby co przy logowaniu, tylko z imieniem. Kto ma już konto, po prostu się loguje.
+
+const withName = z.object({ name: personName })
+
+/** Zakłada oczekujące konto razem z sesją, więc po akceptacji urządzenie wchodzi samo. */
+async function enterRequest(c: Context, request: Parameters<typeof createRequest>[1], also?: (tx: Db, id: string) => Promise<void>) {
+  const id = await transaction(async tx => {
+    const created = await createRequest(tx, request)
+    await also?.(tx, created)
+    await startSession(c, created, tx)
+    return created
+  })
+  announceRequest(id, deviceOf(c)).catch(err => console.error('[prośba]', (err as Error).message))
+}
+
+async function requestedName(c: Context) {
+  const parsed = withName.safeParse(await c.req.json().catch(() => ({})))
+  if (!parsed.success) throw new Refusal(400, 'Wpisz imię i nazwisko, same litery.')
+  await refuseWhenFull()
+  return parsed.data.name
+}
+
+app.post('/api/request/telegram', async c => c.json(await openRequest({ name: await requestedName(c) })))
+
+app.post('/api/request/email', async c => {
+  const name = await requestedName(c)
+  const { email } = await input(c, z.object({ email: z.string().trim().email().max(200) }))
+  return c.json(await sendCode(email, name))
+})
+
+app.post('/api/request/passkey/options', async c =>
+  c.json(await registrationOptions({ id: crypto.randomUUID(), name: await requestedName(c) }, true)))
+
+app.post('/api/request/passkey', async c => {
+  const { response } = await input(c, z.object({ response: z.object({ id: z.string(), response: z.object({ clientDataJSON: z.string() }).passthrough() }).passthrough() }))
+  const { id, name, credential } = await verifyRequest(response as unknown as RegistrationResponseJSON)
+  await enterRequest(c, { id, name }, tx => savePasskey(tx, id, credential, deviceOf(c)))
+  return c.json({})
+})
 
 // Jedno miejsce na odebranie odpowiedzi z Telegrama: i dla logowania, i dla podpięcia konta.
 app.post('/api/telegram/answer', async c => {
@@ -99,8 +149,9 @@ app.post('/api/telegram/answer', async c => {
 
   if (!answer.userId) {
     const { rows } = await pool.query('SELECT id FROM auth.users WHERE telegram_id = $1', [answer.telegramId])
-    if (!rows[0]) return c.json({ state: 'unknown' })
-    await startSession(c, rows[0].id)
+    if (rows[0]) await startSession(c, rows[0].id)
+    else if (answer.name) await enterRequest(c, { name: answer.name, telegramId: answer.telegramId, telegramName: answer.telegramName })
+    else return c.json({ state: 'unknown' })
     return c.json({ state: 'confirmed' })
   }
 
@@ -245,9 +296,40 @@ app.post('/api/users/:id/logout', async c => {
   return c.json({})
 })
 
+app.post('/api/users/:id/decide', async c => {
+  await requireAdmin(c)
+  const { approve } = await input(c, z.object({ approve: z.boolean() }))
+  if (!await decide(userId(c), approve)) throw new Refusal(409, 'Ta prośba jest już załatwiona.')
+  return c.json({})
+})
+
 app.delete('/api/users/:id', async c => {
   await pool.query('DELETE FROM auth.users WHERE id = $1', [await requireOther(c)])
   return c.json({})
+})
+
+// ── Kopie zapasowe (tylko administrator) ─────────────────────────
+
+app.get('/api/backups', async c => {
+  await requireAdmin(c)
+  return c.json(await backupStatus())
+})
+
+app.post('/api/drive/connect', async c => c.json({ url: await connectUrl((await requireAdmin(c)).id) }))
+
+// Google odsyła tu przeglądarkę, czasem inną niż zainstalowana aplikacja, więc zamiast
+// przekierowania pokazujemy samodzielną stronę z wynikiem.
+app.get('/api/drive/callback', async c => {
+  let message = 'Dysk Google połączony. Pierwsza kopia pojawi się po najbliższej nocy.'
+  try {
+    if (c.req.query('error')) throw new Refusal(400, 'Nie udzielono zgody w Google. Możesz spróbować ponownie w Ustawieniach.')
+    await finishConnect(c.req.query('state') ?? '', c.req.query('code') ?? '')
+  } catch (err) {
+    if (!(err instanceof Refusal)) console.error('[dysk]', (err as Error).message)
+    message = err instanceof Refusal ? err.message : 'Nie udało się połączyć Dysku Google. Spróbuj ponownie w Ustawieniach.'
+  }
+  return c.html(`<!DOCTYPE html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Song Steward</title>
+<body style="font:17px/1.5 system-ui;max-width:340px;margin:18vh auto;padding:0 24px;text-align:center"><p>${message}</p><p><a href="/#/settings">Wróć do Song Steward</a></p></body></html>`)
 })
 
 app.all('/api/*', c => c.json({ error: 'Nie ma takiego adresu.' }, 404))

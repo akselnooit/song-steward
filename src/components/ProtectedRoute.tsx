@@ -11,7 +11,7 @@ export function ProtectedRoute() {
   useEffect(() => { refreshSession() }, [])
 
   if (user === undefined) return <div className="app" />
-  if (!user) return <Navigate to="/login" replace />
+  if (!user || user === 'pending') return <Navigate to="/login" replace />
   return (
     <SongOverlayProvider>
       <SyncIndicator />
