@@ -4,7 +4,7 @@ name: Wydanie
 # Repozytorium jest publiczne, więc nic stąd nie ma dostępu do serwera domowego.
 on:
   push:
-    branches: [main, feat/self-hosting]
+    branches: [main]
   pull_request:
 
 permissions:
