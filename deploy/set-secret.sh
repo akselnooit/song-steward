@@ -22,6 +22,15 @@ save() {
   mv .env.new .env
 }
 
+restart_web() {
+  # Dopóki adres czeka na zatwierdzenie, uruchomienie strony popsułoby link; ruszy sama z nowym .env.
+  if docker ps --format '{{.Names}}' | grep -qx song-steward-login; then
+    echo 'Zapisane. Zadziała, gdy zatwierdzisz adres w Tailscale.'
+    exit 0
+  fi
+  docker compose up --detach web
+}
+
 case "${1:-}" in
   telegram)
     ask_secret 'Wklej token od @BotFather i naciśnij Enter'
@@ -30,7 +39,7 @@ case "${1:-}" in
     bot=$(printf 'url = "https://api.telegram.org/bot%s/getMe"' "$secret" | curl -fsS -K - | sed -n 's/.*"username":"\([^"]*\)".*/\1/p') || true
     [ -n "$bot" ] || { echo 'Telegram nie zna tego tokenu. Nic nie zmieniam.'; exit 1; }
     save TELEGRAM_BOT_TOKEN "$secret"
-    docker compose up --detach web
+    restart_web
     echo "Gotowe: logowanie przez @$bot."
     ;;
   email)
@@ -44,7 +53,7 @@ case "${1:-}" in
     save SMTP_PORT 465
     save SMTP_USER "$address"
     save SMTP_PASSWORD "$secret"
-    docker compose up --detach web
+    restart_web
     echo "Gotowe: kody będą przychodzić z $address. Zaloguj się kodem, żeby to sprawdzić."
     ;;
   supabase)
