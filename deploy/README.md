@@ -51,6 +51,10 @@ Klient OAuth typu „Aplikacja internetowa” z adresem powrotnym `<PUBLIC_URL>/
 i w `.env` `BACKUP_AGE_RECIPIENT=age1...` (klucz publiczny). Potem w aplikacji: Ustawienia → Kopie zapasowe → Połącz Dysk Google.
 Aplikacja widzi na Dysku tylko pliki, które sama utworzyła.
 
+Projekt w Google Cloud musi być opublikowany („W wersji produkcyjnej”), bo w trybie testowania zgoda wygasa po 7 dniach.
+Do publikacji Google wymaga strony głównej (`<PUBLIC_URL>`) i polityki prywatności (`<PUBLIC_URL>/prywatnosc.html`, plik `public/prywatnosc.html`).
+Gdy zmienia się to, jakie dane trzymamy lub komu je wysyłamy, popraw też tę stronę.
+
 Odczytanie wymaga klucza prywatnego, którego na serwerze nie ma:
 
 ```bash
