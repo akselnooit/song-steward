@@ -1,0 +1,7 @@
+/* Czcionki z naszego serwera, a nie od Google: działają bez zasięgu i nikt obcy nie widzi, kto otwiera aplikację. */
+@font-face { font-family: 'Spectral'; font-weight: 600; font-display: swap; src: url('../node_modules/@fontsource/spectral/files/spectral-latin-600-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Spectral'; font-weight: 600; font-display: swap; src: url('../node_modules/@fontsource/spectral/files/spectral-latin-ext-600-normal.woff2') format('woff2'); unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C0; }
+@font-face { font-family: 'Hanken Grotesk'; font-weight: 100 900; font-display: swap; src: url('../node_modules/@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-wght-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Hanken Grotesk'; font-weight: 100 900; font-display: swap; src: url('../node_modules/@fontsource-variable/hanken-grotesk/files/hanken-grotesk-latin-ext-wght-normal.woff2') format('woff2'); unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C0; }
+@font-face { font-family: 'Space Grotesk'; font-weight: 300 700; font-display: swap; src: url('../node_modules/@fontsource-variable/space-grotesk/files/space-grotesk-latin-wght-normal.woff2') format('woff2'); }
+@font-face { font-family: 'Space Grotesk'; font-weight: 300 700; font-display: swap; src: url('../node_modules/@fontsource-variable/space-grotesk/files/space-grotesk-latin-ext-wght-normal.woff2') format('woff2'); unicode-range: U+0100-02BA, U+1E00-1E9F, U+20A0-20C0; }

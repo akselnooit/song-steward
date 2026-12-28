@@ -81,7 +81,7 @@ export function BackupsCard() {
                   style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', minHeight: 52, color: 'var(--text)', textDecoration: 'none' }}>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontSize: 14.5, fontWeight: 500 }}>{when(b.createdAt)}</div>
-                    <div style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 2 }}>{sizeOf(b.size)}, sprawdzona</div>
+                    <div style={{ fontSize: 13.5, color: 'var(--text-3)', marginTop: 2 }}>{sizeOf(b.size)}, sprawdzona</div>
                   </div>
                   <ExternalLink size={15} strokeWidth={1.7} style={{ color: 'var(--text-3)' }} />
                 </a>

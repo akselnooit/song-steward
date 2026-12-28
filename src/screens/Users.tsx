@@ -33,7 +33,7 @@ function LinkCard({ title, note, text, url }: { title: string; note: string; tex
       <p style={{ fontSize: 13, color: 'var(--text-2)', lineHeight: 1.5, margin: '0 0 10px' }}>
         {note}
       </p>
-      <div className="t-mono" style={{ fontSize: 12, wordBreak: 'break-all', userSelect: 'all', marginBottom: 12, color: 'var(--text-2)' }}>{url}</div>
+      <div className="t-mono" style={{ fontSize: 13.5, wordBreak: 'break-all', userSelect: 'all', marginBottom: 12, color: 'var(--text-2)' }}>{url}</div>
       <div style={{ display: 'flex', gap: 8 }}>
         {'share' in navigator && (
           <button className="btn btn-primary" style={{ flex: 1 }} onClick={() => navigator.share({ title: text, text, url }).catch(() => {})}>
@@ -193,7 +193,7 @@ export function Users() {
 
   return (
     <div className="screen" style={{ paddingTop: 0 }}>
-      <div style={{ padding: '52px 18px 0', display: 'flex', alignItems: 'center', gap: 10 }}>
+      <div className="sub-head" style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
         <button className="icon-btn" aria-label="Wróć" onClick={() => navigate(-1)}>
           <ArrowLeft size={19} strokeWidth={1.7} />
         </button>
@@ -212,7 +212,7 @@ export function Users() {
             {requests.map(u => (
               <div key={u.id} className="card" style={{ padding: 14, marginBottom: 12, borderColor: 'var(--accent-bd)' }}>
                 <div style={{ fontWeight: 600, fontSize: 15 }}>{u.name}</div>
-                <div style={{ fontSize: 12.5, color: 'var(--text-3)', margin: '2px 0 12px' }}>
+                <div style={{ fontSize: 14, color: 'var(--text-3)', margin: '2px 0 12px' }}>
                   {new Date(u.requestedAt!).toLocaleDateString('pl-PL')}, logowanie: {methodsOf(u)}
                 </div>
                 <div style={{ display: 'flex', gap: 8 }}>
@@ -235,7 +235,7 @@ export function Users() {
                     <div style={{ fontWeight: 600, fontSize: 15 }}>
                       {u.name}{u.isAdmin && <span className="count-line"> · administrator</span>}
                     </div>
-                    <div style={{ fontSize: 12.5, color: u.blocked ? 'var(--danger)' : 'var(--text-3)', marginTop: 2 }}>{statusOf(u)}</div>
+                    <div style={{ fontSize: 14, color: u.blocked ? 'var(--danger)' : 'var(--text-3)', marginTop: 2 }}>{statusOf(u)}</div>
                   </div>
                   <ChevronRight size={16} strokeWidth={1.7} style={{ color: 'var(--text-3)', flexShrink: 0 }} />
                 </button>

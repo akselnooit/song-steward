@@ -20,7 +20,7 @@ Przebudowa aplikacji **Song Steward** — mobilna PWA dla prowadzących uwielbie
 Folder **`design_handoff_song_steward/`** to kompletna specyfikacja designu:
 - `README.md` — pełny opis ekranów, wzorców, tokenów, modelu danych, kolejności prac.
 - `reference/Song Steward.html` — **żywy prototyp**; otwórz w przeglądarce, by zobaczyć docelowy wygląd i zachowanie.
-- `reference/styles.css` — **źródło prawdy dla tokenów** (kolory OKLCH, typografia, promienie, cienie).
+- `reference/styles.css` — pierwotne tokeny. Od 2026-12-28 **źródłem prawdy jest `src/index.css`** (paleta „Nocny granat"), a układ ekranów opisuje `song-steward-app-spec.md`.
 
 Implementuj UI **wiernie** (hi-fi). Zachowuj polskie copy dosłownie. Pliki w `reference/` to referencja — **odtwórz** je w docelowym stacku, nie kopiuj HTML 1:1.
 

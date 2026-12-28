@@ -315,6 +315,29 @@ test('dane: zapis, błąd unikalności i funkcja statystyk działają przez Post
   assert.equal((await browser.post('/rest/v1/rpc/get_top_sung', { p_limit: 5 })).status, 200)
 })
 
+test('nabożeństwo: cofnięcie przywraca pieśń usuniętą i oznaczoną jako zaśpiewana', async () => {
+  const { browser } = await admin()
+  const one = { prefer: 'return=representation', accept: 'application/vnd.pgrst.object+json' }
+  const add = async (table: string, row: object) => (await browser.call('POST', `/rest/v1/${table}`, row, one)).data
+  const mark = Date.now()
+  const collection = await add('collections', { name: `Cofanie ${mark}`, short_name: `C${mark}` })
+  const song = await add('songs', { collection_id: collection.id, number: 1, title: 'Pieśń' })
+  const service = await add('services', {
+    date: '2027-01-03', start_time: '11:00', category_id: (await add('service_categories', { name: `Kategoria ${mark}` })).id,
+    location_id: (await add('locations', { name: `Sala ${mark}` })).id,
+  })
+  const planned = await add('service_songs', { service_id: service.id, song_id: song.id, status: 'planned', song_order: 4 })
+  const rows = async () => (await browser.call('GET', `/rest/v1/service_songs?service_id=eq.${service.id}`)).data
+  const undo = async () => (await browser.call('POST', '/rest/v1/service_songs', planned, { prefer: 'resolution=merge-duplicates' })).status
+
+  await browser.call('PATCH', `/rest/v1/service_songs?id=eq.${planned.id}`, { status: 'sung', song_order: 0 })
+  assert.ok((await undo()) < 300)
+  assert.deepEqual(await rows(), [planned])
+  await browser.call('DELETE', `/rest/v1/service_songs?id=eq.${planned.id}`)
+  assert.ok((await undo()) < 300)
+  assert.deepEqual(await rows(), [planned])
+})
+
 test('propozycje AI: działają od razu, a decyzja i cofnięcie zmieniają tagi', async () => {
   const { browser } = await admin()
   const one = { prefer: 'return=representation', accept: 'application/vnd.pgrst.object+json' }

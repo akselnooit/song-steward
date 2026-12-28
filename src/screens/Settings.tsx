@@ -270,7 +270,7 @@ function DictEditorSheet({ dict, open, onClose }: { dict: DictConfig; open: bool
                       style={{ marginTop: 10, padding: '11px 12px', lineHeight: 1.5, resize: 'none', display: 'block' }} />
                   )}
                   {editError && (
-                    <div style={{ fontSize: 12, color: 'var(--danger)', marginTop: 6 }}>{editError}</div>
+                    <div style={{ fontSize: 13.5, color: 'var(--danger)', marginTop: 6 }}>{editError}</div>
                   )}
                 </div>
               ) : (
@@ -279,7 +279,7 @@ function DictEditorSheet({ dict, open, onClose }: { dict: DictConfig; open: bool
                     <div style={{ fontSize: 14.5, fontWeight: 500, color: 'var(--text)' }}>{it.name}</div>
                     {it.description && <div className="tag-about">{it.description}</div>}
                     {it.sub && (
-                      <div style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 2, display: 'flex', alignItems: 'center', gap: 4 }}>
+                      <div style={{ fontSize: 13.5, color: 'var(--text-3)', marginTop: 2, display: 'flex', alignItems: 'center', gap: 4 }}>
                         {dict.key === 'worship_leaders' && it.sub !== 'Gość — brak konta' && <KeyRound size={11} strokeWidth={1.7} />}
                         {dict.key === 'tag_categories' && it.sub === 'tylko odczyt' && <Lock size={11} strokeWidth={1.7} />}
                         {it.sub}
@@ -366,7 +366,7 @@ function PremiumSheet({ open, onClose }: { open: boolean; onClose: () => void })
               <span style={{ color: 'var(--accent)', flexShrink: 0, marginTop: 1 }}><Check size={16} strokeWidth={2.2} /></span>
               <div>
                 <div style={{ fontSize: 14.5, fontWeight: 600, color: 'var(--text)' }}>{p.title}</div>
-                <div style={{ fontSize: 12.5, color: 'var(--text-3)', marginTop: 2, lineHeight: 1.35 }}>{p.sub}</div>
+                <div style={{ fontSize: 14, color: 'var(--text-3)', marginTop: 2, lineHeight: 1.35 }}>{p.sub}</div>
               </div>
             </div>
           ))}
@@ -394,13 +394,13 @@ function PremiumSheet({ open, onClose }: { open: boolean; onClose: () => void })
               <div style={{ display: 'flex', alignItems: 'center', gap: 7, flexWrap: 'wrap' }}>
                 <span style={{ fontSize: 15, fontWeight: 700, color: 'var(--text)' }}>{opt.label}</span>
                 {opt.badge && (
-                  <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.03em', textTransform: 'uppercase', color: 'var(--accent)', border: '1px solid var(--accent-bd)', borderRadius: 'var(--r-pill)', padding: '2px 7px' }}>
+                  <span style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.03em', textTransform: 'uppercase', color: 'var(--accent)', border: '1px solid var(--accent-bd)', borderRadius: 'var(--r-pill)', padding: '2px 7px' }}>
                     {opt.badge}
                   </span>
                 )}
               </div>
               <div style={{ fontSize: 13.5, fontWeight: 600, color: 'var(--text-2)', marginTop: 3 }}>{opt.price}</div>
-              <div style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 2 }}>{opt.note}</div>
+              <div style={{ fontSize: 13.5, color: 'var(--text-3)', marginTop: 2 }}>{opt.note}</div>
             </div>
             {plan === opt.v && <Check size={17} strokeWidth={2.2} style={{ color: 'var(--accent)', flexShrink: 0 }} />}
           </button>
@@ -436,7 +436,7 @@ function PremiumBanner({ onOpen }: { onOpen: () => void }) {
           <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
             <span style={{ fontWeight: 700, fontSize: 15, color: 'var(--text)' }}>Song Steward Premium</span>
           </div>
-          <div style={{ fontSize: 12.5, color: 'var(--text-2)', marginTop: 2, lineHeight: 1.35 }}>
+          <div style={{ fontSize: 14, color: 'var(--text-2)', marginTop: 2, lineHeight: 1.35 }}>
             Zestawy z AI, statystyki bez limitu i tryb offline.
           </div>
         </div>
@@ -445,8 +445,8 @@ function PremiumBanner({ onOpen }: { onOpen: () => void }) {
 
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 12, flexWrap: 'wrap' }}>
         <span style={{ fontSize: 13.5, fontWeight: 700, color: 'var(--text)' }}>{PREMIUM_YEARLY} zł / rok</span>
-        <span style={{ fontSize: 12.5, color: 'var(--text-3)', textDecoration: 'line-through' }}>{PREMIUM_MONTHLY * 12} zł</span>
-        <span style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: '0.03em', textTransform: 'uppercase', color: 'var(--accent-contrast)', background: 'var(--accent)', borderRadius: 'var(--r-pill)', padding: '3px 8px' }}>
+        <span style={{ fontSize: 14, color: 'var(--text-3)', textDecoration: 'line-through' }}>{PREMIUM_MONTHLY * 12} zł</span>
+        <span style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: '0.03em', textTransform: 'uppercase', color: 'var(--accent-contrast)', background: 'var(--accent)', borderRadius: 'var(--r-pill)', padding: '3px 8px' }}>
           3 miesiące gratis
         </span>
       </div>
@@ -501,9 +501,9 @@ export function Settings() {
 
   return (
     <div className="screen" style={{ paddingTop: 0 }}>
-      <div style={{ padding: '52px 18px 0' }}>
+      <div className="sub-head">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
-          <button className="icon-btn" onClick={() => navigate(-1)}>
+          <button className="icon-btn" aria-label="Wróć" onClick={() => navigate(-1)}>
             <ArrowLeft size={19} strokeWidth={1.7} />
           </button>
           <h1 className="t-title" style={{ fontSize: 24, margin: 0 }}>Ustawienia</h1>
@@ -531,7 +531,7 @@ export function Settings() {
                 <div className="count-line">Oczekujące zmiany w tagach</div>
               </div>
               {pendingCount > 0 && (
-                <span style={{ background: 'var(--src-user)', color: 'var(--accent-contrast)', fontSize: 12, fontWeight: 700, padding: '3px 10px', borderRadius: 'var(--r-pill)' }}>
+                <span className="user-count">
                   {pendingCount}
                 </span>
               )}
@@ -562,7 +562,7 @@ export function Settings() {
                   <div className="count-line">{requestCount ? 'Ktoś czeka na akceptację' : 'Zaproszenia, konta i dostęp'}</div>
                 </div>
                 {requestCount > 0 && (
-                  <span style={{ background: 'var(--accent)', color: 'var(--accent-contrast)', fontSize: 12, fontWeight: 700, padding: '3px 10px', borderRadius: 'var(--r-pill)' }}>{requestCount}</span>
+                  <span style={{ background: 'var(--accent)', color: 'var(--accent-contrast)', fontSize: 13.5, fontWeight: 700, padding: '3px 10px', borderRadius: 'var(--r-pill)' }}>{requestCount}</span>
                 )}
                 <ChevronRight size={16} strokeWidth={1.7} style={{ color: 'var(--text-3)' }} />
               </button>

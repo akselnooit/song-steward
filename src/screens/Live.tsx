@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Bookmark, Check, X, Search, Tag, Pencil, GripVertical } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Bookmark, CalendarDays, Check, X, Search, MapPin, Pencil, GripVertical, Trash2, User } from 'lucide-react'
 import {
   DndContext, DragEndEvent, PointerSensor, TouchSensor,
   useSensor, useSensors, closestCenter,
@@ -9,6 +9,7 @@ import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } 
 import { CSS } from '@dnd-kit/utilities'
 import { MetaChip, Sheet } from '../components/ui'
 import { ServiceForm } from '../components/ServiceForm'
+import { UndoToast, useUndoToast } from '../components/UndoToast'
 import { NotesStatus } from '../components/NotesStatus'
 import { NotesEditor } from '../components/NotesEditor'
 import { useWakeLock } from '../hooks/useWakeLock'
@@ -16,38 +17,78 @@ import { useNotesAutosave } from '../hooks/useNotesAutosave'
 import { useSongOverlay } from '../contexts/SongOverlayContext'
 import {
   useService, useServiceSongs,
-  useAddServiceSong, useMarkSongSung, useReorderServiceSongs, useRemoveServiceSong,
-  useUpdateService,
+  useAddServiceSong, useMarkSongSung, useReorderServiceSongs, useRemoveServiceSong, useRestoreServiceSong,
+  useUpdateService, useDeleteService,
 } from '../lib/queries'
 import { useAllSongsForSearch } from '../lib/queries/songs'
 import type { ServiceSongWithSong, ServiceWithRefs } from '../lib/types'
 import { rankSongs } from '../lib/search'
 import { inOrder, nextOrder, orderChanges } from '../lib/setlist'
-import { collectionClass, compareSongs } from '../lib/utils'
+import { collectionClass, compareSongs, keyLabel } from '../lib/utils'
 import { inHorizontalScroller, isEditableTarget } from '../lib/gestures'
 import { formatDateWithYearPL, formatTimePL, todayStr } from '../lib/dates'
 
 // ── Edit service sheet ───────────────────────────────────────────
 
-function EditServiceSheet({ service, open, onClose }: {
-  service: ServiceWithRefs; open: boolean; onClose: () => void
+function EditServiceSheet({ service, songCount, open, onClose, onDeleted }: {
+  service: ServiceWithRefs; songCount: number; open: boolean; onClose: () => void; onDeleted: () => void
 }) {
   const updateService = useUpdateService()
+  const deleteService = useDeleteService()
+  const [asking, setAsking] = useState(false)
+  const close = () => { setAsking(false); onClose() }
+
   return (
-    <Sheet open={open} onClose={onClose}>
+    <Sheet open={open} onClose={close}>
       <ServiceForm
         title="Edytuj nabożeństwo" initial={service} ownId={service.id}
         submitLabel="Zapisz zmiany" busyLabel="Zapisuję…" busy={updateService.isPending}
-        onSubmit={fields => updateService.mutate({ id: service.id, ...fields }, { onSuccess: onClose })}
+        onSubmit={fields => updateService.mutate({ id: service.id, ...fields }, { onSuccess: close })}
       />
+      {asking ? (
+        <div role="alertdialog" aria-label="Usunąć to nabożeństwo?" className="danger-box">
+          <div style={{ fontSize: 16, fontWeight: 600 }}>Usunąć to nabożeństwo?</div>
+          <p style={{ fontSize: 14.5, color: 'var(--text-2)', margin: '5px 0 14px', lineHeight: 1.45 }}>
+            Znikną też jego notatki{songCount > 0 && ` i lista pieśni (${songCount})`}. Tego nie da się cofnąć.
+          </p>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button className="btn btn-ghost" style={{ flex: 1 }} onClick={() => setAsking(false)}>Zostaw</button>
+            <button className="btn btn-danger" style={{ flex: 1 }}
+              onClick={() => { deleteService.mutate(service.id); onDeleted() }}>Usuń</button>
+          </div>
+        </div>
+      ) : (
+        <button className="btn btn-block btn-quiet-danger" style={{ marginTop: 10 }} onClick={() => setAsking(true)}>
+          <Trash2 size={17} strokeWidth={1.8} /> Usuń nabożeństwo
+        </button>
+      )}
     </Sheet>
   )
 }
 
-// ── Sortable service song row ────────────────────────────────────
+// ── Wiersz pieśni ────────────────────────────────────────────────
 
-function SortableRow({ ss, rank, onOpen, onPromote, onRemove, flash, leaving }: {
-  ss: ServiceSongWithSong; rank?: number
+/** Numer, tonacja i tytuł: to, co prowadzący mówi muzykom, w kolejności czytania. */
+function SongLines({ song }: { song: { number: number; title: string; original_key: string | null; minor: boolean | null; collection: { short_name: string } } }) {
+  return (
+    <>
+      <span className="svc-song-head">
+        <span className={`badge-col ${collectionClass(song.collection.short_name)}`}>
+          {song.collection.short_name} {song.number}
+        </span>
+        {song.original_key && <span className="svc-key">{keyLabel(song.original_key, song.minor ?? false)}</span>}
+      </span>
+      <span className="svc-song-title">{song.title}</span>
+    </>
+  )
+}
+
+/**
+ * Po prawej jest zawsze najwyżej jeden przycisk. Usuwanie ma osobny tryb, bo obok
+ * „zaśpiewana" łatwo było w nie trafić przez pomyłkę.
+ */
+function SortableRow({ ss, rank, removing, onOpen, onPromote, onRemove, flash, leaving }: {
+  ss: ServiceSongWithSong; rank?: number; removing: boolean
   onOpen: () => void; onPromote?: () => void; onRemove: () => void
   flash?: boolean; leaving?: boolean
 }) {
@@ -61,27 +102,20 @@ function SortableRow({ ss, rank, onOpen, onPromote, onRemove, flash, leaving }: 
 
   return (
     <div ref={setNodeRef} style={style}>
-      <div className={`svc-song${flash ? ' drop-in' : ''}${leaving ? ' leaving' : ''}`}>
-        <span className="drag-h" {...attributes} {...listeners} style={{ touchAction: 'none' }}>
-          <GripVertical size={18} strokeWidth={1.7} />
+      <div className={`svc-song${rank != null ? ' sung' : ''}${flash ? ' drop-in' : ''}${leaving ? ' leaving' : ''}`}>
+        <span className="drag-h" {...attributes} {...listeners} aria-label={`Przesuń: ${ss.song.title}`}>
+          {rank != null ? <span className="rank">{rank}</span> : <GripVertical size={20} strokeWidth={1.7} />}
         </span>
-        {rank != null && <span className="rank">{rank}</span>}
-        <div style={{ flex: 1, minWidth: 0, cursor: 'pointer' }} onClick={onOpen}>
-          <span className={`badge-col ${collectionClass(ss.song.collection.short_name)}`} style={{ fontSize: 10 }}>
-            {ss.song.collection.short_name} {ss.song.number}
-          </span>
-          <div className="t-title" style={{ fontSize: 15, marginTop: 4, lineHeight: 1.15 }}>
-            {ss.song.title}
-          </div>
-        </div>
-        {onPromote && (
-          <button className="mini-btn good" onClick={onPromote}>
-            <Check size={16} strokeWidth={1.7} />
+        <button className="svc-song-open" onClick={onOpen}><SongLines song={ss.song} /></button>
+        {removing ? (
+          <button className="mini-btn bad" aria-label={`Usuń z listy: ${ss.song.title}`} onClick={onRemove}>
+            <X size={21} strokeWidth={2} />
+          </button>
+        ) : onPromote && (
+          <button className="mini-btn main" aria-label={`Zaśpiewana: ${ss.song.title}`} onClick={onPromote}>
+            <Check size={23} strokeWidth={2.2} />
           </button>
         )}
-        <button className="mini-btn" onClick={onRemove}>
-          <X size={16} strokeWidth={1.7} />
-        </button>
       </div>
     </div>
   )
@@ -111,6 +145,7 @@ export function Live() {
   const markSongSung = useMarkSongSung()
   const reorderServiceSongs = useReorderServiceSongs()
   const removeServiceSong = useRemoveServiceSong()
+  const restoreServiceSong = useRestoreServiceSong()
 
   const [searchQ, setSearchQ] = useState('')
   const [editingNotes, setEditingNotes] = useState(false)
@@ -123,8 +158,8 @@ export function Live() {
   const [shakePlannedId, setShakePlannedId] = useState<string | null>(null)
   const [justSungId, setJustSungId] = useState<string | null>(null)   // pieśń, która ma zagrać „drop-in" w zaśpiewanych
   const [leavingId, setLeavingId] = useState<string | null>(null)      // wiersz zaplanowanej „odlatujący" przy awansie
-  const [toast, setToast] = useState<string | null>(null)
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [removing, setRemoving] = useState(false)
+  const [last, showLast] = useUndoToast()
 
   // Cały cykl życia notatki — stan pola, autozapis co kilka sekund, ponowienia
   // i szkic w localStorage — siedzi w jednym haku.
@@ -132,11 +167,8 @@ export function Live() {
     value: notes, change: changeNotes, state: notesState, flush: flushNotes, retry: retryNotes,
   } = useNotesAutosave(serviceId ?? null, service?.notes ?? undefined, editingNotes)
 
-  const showToast = (msg: string) => {
-    setToast(msg)
-    if (toastTimer.current) clearTimeout(toastTimer.current)
-    toastTimer.current = setTimeout(() => setToast(null), 1800)
-  }
+  // Cofnięcie i tryb usuwania dotyczą tego nabożeństwa, a nie następnego po przesunięciu palcem.
+  useEffect(() => { setRemoving(false); showLast(null) }, [serviceId, showLast])
 
   const planned = useMemo(() => inOrder(serviceSongs, 'planned'), [serviceSongs])
   const sung = useMemo(() => inOrder(serviceSongs, 'sung'), [serviceSongs])
@@ -148,32 +180,40 @@ export function Live() {
 
   const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
+  const takeBack = (id: string) => removeServiceSong.mutate({ id, service_id: serviceId! })
+
   const doAddPlanned = (songId: string) => {
+    const id = crypto.randomUUID()
     addServiceSong.mutate({
-      id: crypto.randomUUID(),
+      id,
       service_id: serviceId!,
       song_id: songId,
       status: 'planned',
       song_order: nextOrder(serviceSongs, 'planned'),
     })
     setSearchQ('')
-    showToast('Dodano do zaplanowanych')
+    showLast({ text: 'Dodano do zaplanowanych', undo: () => takeBack(id) })
   }
 
   // Jedna ścieżka dla „zaśpiewana", niezależnie czy klik przyszedł z wyszukiwania,
   // czy z zielonego „✓" przy zaplanowanej: jeśli pieśń ma wpis zaplanowany, ten wiersz
   // zostaje awansowany (plan skonsumowany), zamiast wstawiać drugi wiersz.
   const doMarkSung = (songId: string, plannedId: string | null) => {
+    const id = crypto.randomUUID()
+    const plannedRow = planned.find(ss => ss.id === plannedId)
     setJustSungId(songId)
     markSongSung.mutate({
-      id: crypto.randomUUID(),
+      id,
       service_id: serviceId!,
       song_id: songId,
       planned_id: plannedId,
       song_order: nextOrder(serviceSongs, 'sung'),
     })
     setSearchQ('')
-    showToast(plannedId ? 'Oznaczono jako zaśpiewaną' : 'Dodano do zaśpiewanych')
+    showLast({
+      text: 'Zaśpiewana',
+      undo: () => plannedRow ? restoreServiceSong.mutate(plannedRow) : takeBack(id),
+    })
     setTimeout(() => setJustSungId(null), 500)
   }
 
@@ -184,7 +224,7 @@ export function Live() {
       if (planned.some(ss => ss.song.id === songId)) {
         setShakePlannedId(songId)
         setTimeout(() => setShakePlannedId(null), 320)
-        showToast('Ta pieśń jest już zaplanowana')
+        showLast({ text: 'Ta pieśń jest już zaplanowana' })
         return
       }
       doAddPlanned(songId)
@@ -212,7 +252,8 @@ export function Live() {
   }
 
   const handleRemove = (ss: ServiceSongWithSong) => {
-    removeServiceSong.mutate({ id: ss.id, service_id: serviceId! })
+    takeBack(ss.id)
+    showLast({ text: `Usunięto ${ss.song.collection.short_name} ${ss.song.number}`, undo: () => restoreServiceSong.mutate(ss) })
   }
 
   // Zamknięcie edytora: zapisz od razu, nie czekając na debounce. Jeśli
@@ -303,28 +344,26 @@ export function Live() {
   return (
     <div className="screen" style={{ paddingTop: 0 }} ref={screenRef}>
       {/* header */}
-      <div style={{ padding: '52px 18px 0' }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-          <button className="icon-btn" onClick={() => navigate(-1)}>
+      <div className="sub-head">
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
+          <button className="icon-btn" aria-label="Wróć" onClick={() => navigate(-1)}>
             <ArrowLeft size={19} strokeWidth={1.7} />
           </button>
           {isToday && (
-            <span style={{ background: 'var(--accent)', color: 'var(--accent-contrast)', fontSize: 11, fontWeight: 700, padding: '4px 10px', borderRadius: 'var(--r-pill)', whiteSpace: 'nowrap', flexShrink: 0 }}>
-              DZIŚ
-            </span>
+            <span className="today-pill">DZIŚ</span>
           )}
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 6 }}>
-            <button className="icon-btn" onClick={() => setEditOpen(true)}>
+            <button className="icon-btn" aria-label="Edytuj nabożeństwo" onClick={() => setEditOpen(true)}>
               <Pencil size={17} strokeWidth={1.7} />
             </button>
             {navServiceIds.length > 1 && (
               <>
-                <button className="icon-btn" disabled={!canGoPrevSvc}
+                <button className="icon-btn" aria-label="Poprzednie nabożeństwo" disabled={!canGoPrevSvc}
                   style={{ opacity: canGoPrevSvc ? 1 : 0.3 }}
                   onClick={() => canGoPrevSvc && navigate(`/live/${navServiceIds[navIdx - 1]}`, { state: location.state })}>
                   <ArrowLeft size={17} strokeWidth={1.7} />
                 </button>
-                <button className="icon-btn" disabled={!canGoNextSvc}
+                <button className="icon-btn" aria-label="Następne nabożeństwo" disabled={!canGoNextSvc}
                   style={{ opacity: canGoNextSvc ? 1 : 0.3 }}
                   onClick={() => canGoNextSvc && navigate(`/live/${navServiceIds[navIdx + 1]}`, { state: location.state })}>
                   <ArrowRight size={17} strokeWidth={1.7} />
@@ -333,17 +372,17 @@ export function Live() {
             )}
           </div>
         </div>
-        <h1 className="t-title" style={{ fontSize: 27, margin: '0 0 10px' }}>
+        <h1 className="t-title" style={{ fontSize: 29, margin: '0 0 4px', lineHeight: 1.12 }}>
           {service?.category.name ?? '…'}
         </h1>
         <div className="svc-meta">
           {/* Data i godzina w JEDNYM chipie — czwarty chip nie zmieściłby się w
               wierszu na wąskim ekranie, a rozdzielenie tych dwóch nic nie wnosi. */}
-          <MetaChip icon={<Tag size={14} strokeWidth={1.7} />}>
+          <MetaChip icon={<CalendarDays size={15} strokeWidth={1.8} />}>
             {service ? `${formatDateWithYearPL(service.date)} · ${formatTimePL(service.start_time)}` : '…'}
           </MetaChip>
-          <MetaChip icon={<Tag size={14} strokeWidth={1.7} />}>{service?.location.name}</MetaChip>
-          <MetaChip icon={<Tag size={14} strokeWidth={1.7} />}>{service?.leader?.name ?? '—'}</MetaChip>
+          <MetaChip icon={<MapPin size={15} strokeWidth={1.8} />}>{service?.location.name ?? '…'}</MetaChip>
+          {service?.leader && <MetaChip icon={<User size={15} strokeWidth={1.8} />}>{service.leader.name}</MetaChip>}
         </div>
       </div>
 
@@ -394,17 +433,14 @@ export function Live() {
                   style={{ padding: '10px 12px', cursor: 'pointer' }}
                   onClick={() => openSong(s.id, searchResults.map(r => r.id), serviceId ?? null)}
                 >
-                  <span className={`badge-col ${collectionClass(s.collection.short_name)}`} style={{ fontSize: 10 }}>{s.collection.short_name} {s.number}</span>
-                  <div className="meta">
-                    <div className="title" style={{ fontSize: 14 }}>{s.title}</div>
-                  </div>
-                  <button className={`mini-btn${shakePlannedId === s.id ? ' shake' : ''}`}
+                  <div className="meta"><SongLines song={s} /></div>
+                  <button className={`mini-btn${shakePlannedId === s.id ? ' shake' : ''}`} aria-label={`Zaplanuj: ${s.title}`}
                     onClick={e => { e.stopPropagation(); handleAddSong(s.id, 'planned') }}>
-                    <Bookmark size={15} strokeWidth={1.7} />
+                    <Bookmark size={20} strokeWidth={1.8} />
                   </button>
-                  <button className="mini-btn good"
+                  <button className="mini-btn main" aria-label={`Zaśpiewana: ${s.title}`}
                     onClick={e => { e.stopPropagation(); handleAddSong(s.id, 'sung') }}>
-                    <Check size={15} strokeWidth={1.7} />
+                    <Check size={23} strokeWidth={2.2} />
                   </button>
                 </div>
               ))}
@@ -415,8 +451,13 @@ export function Live() {
         {/* planned */}
         <div className="sec-h" style={{ marginBottom: 10 }}>
           <div className="t-label" style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-            <Bookmark size={14} strokeWidth={1.7} /> Zaplanowane · {planned.length}
+            <Bookmark size={15} strokeWidth={1.8} /> Zaplanowane · {planned.length}
           </div>
+          {planned.length + sung.length > 0 && (
+            <button className="link-btn" aria-pressed={removing} onClick={() => setRemoving(on => !on)}>
+              {removing ? 'Gotowe' : 'Usuń z listy…'}
+            </button>
+          )}
         </div>
         {planned.length === 0 ? (
           <div className="hint" style={{ padding: '4px 2px 8px' }}>Brak zaplanowanych pieśni</div>
@@ -428,6 +469,7 @@ export function Live() {
                 <SortableRow
                   key={ss.id}
                   ss={ss}
+                  removing={removing}
                   leaving={leavingId === ss.id}
                   onOpen={() => openSong(ss.song.id, allSongIds, serviceId ?? null)}
                   onPromote={() => handlePromote(ss)}
@@ -441,7 +483,7 @@ export function Live() {
         {/* sung */}
         <div className="sec-h" style={{ marginBottom: 10 }}>
           <div className="t-label" style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-            <Check size={14} strokeWidth={1.7} /> Zaśpiewane · {sung.length}
+            <Check size={15} strokeWidth={1.8} /> Zaśpiewane · {sung.length}
           </div>
         </div>
         {sung.length === 0 ? (
@@ -454,6 +496,7 @@ export function Live() {
                 <SortableRow
                   key={ss.id}
                   ss={ss}
+                  removing={removing}
                   rank={sung.length - i}
                   flash={justSungId === ss.song.id}
                   onOpen={() => openSong(ss.song.id, allSongIds, serviceId ?? null)}
@@ -465,14 +508,11 @@ export function Live() {
         )}
       </div>
 
-      {toast && (
-        <div className="saved-toast fin">
-          <Check size={15} strokeWidth={1.7} /> {toast}
-        </div>
-      )}
+      <UndoToast last={last} onClose={() => showLast(null)} />
 
       {service && (
-        <EditServiceSheet service={service} open={editOpen} onClose={() => setEditOpen(false)} />
+        <EditServiceSheet service={service} songCount={serviceSongs.length} open={editOpen} onClose={() => setEditOpen(false)}
+          onDeleted={() => navigate('/services', { replace: true })} />
       )}
 
       <Sheet open={pendingSung !== null} onClose={() => setPendingSung(null)}>

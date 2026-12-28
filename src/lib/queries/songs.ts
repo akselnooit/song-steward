@@ -1,8 +1,9 @@
 import { useMemo } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { db } from '../db'
 import { compareServices } from '../dates'
 import { songStats } from '../songList'
+import { tagsQuery } from './dictionaries'
 import { qk } from './keys'
 import { useServices, useSungServiceSongs } from './services'
 import type { SongWithCollection, SongDetail } from '../types'
@@ -44,37 +45,53 @@ async function fetchAllSongTags() {
   return rows
 }
 
-export function useAllSongsForSearch() {
-  return useQuery({
-    queryKey: qk.songsForSearch(),
-    queryFn: async () => {
-      const [songsRes, tagRows] = await Promise.all([
-        db
-          .from('songs')
-          .select('id, collection_id, number, title, author, author_image, original_key, minor, collection:collections(id, name, short_name)')
-          .order('number'),
-        fetchAllSongTags(),
-      ])
-      if (songsRes.error) throw songsRes.error
+export const songsForSearchQuery = queryOptions({
+  queryKey: qk.songsForSearch(),
+  queryFn: async () => {
+    const [songsRes, tagRows] = await Promise.all([
+      db
+        .from('songs')
+        .select('id, collection_id, number, title, author, author_image, original_key, minor, collection:collections(id, name, short_name)')
+        .order('number'),
+      fetchAllSongTags(),
+    ])
+    if (songsRes.error) throw songsRes.error
 
-      const tagMap = new Map<string, string[]>()
-      for (const { song_id, tag_id } of tagRows) {
-        const arr = tagMap.get(song_id) ?? []
-        arr.push(tag_id)
-        tagMap.set(song_id, arr)
-      }
+    const tagMap = new Map<string, string[]>()
+    for (const { song_id, tag_id } of tagRows) {
+      const arr = tagMap.get(song_id) ?? []
+      arr.push(tag_id)
+      tagMap.set(song_id, arr)
+    }
 
-      return (songsRes.data as unknown as SongWithCollection[]).map(s => ({
-        ...s,
-        tagIds: tagMap.get(s.id) ?? [],
-      })) as SongForSearch[]
-    },
-    staleTime: 1000 * 60 * 5,
-  })
+    return (songsRes.data as unknown as SongWithCollection[]).map(s => ({
+      ...s,
+      tagIds: tagMap.get(s.id) ?? [],
+    })) as SongForSearch[]
+  },
+  staleTime: 1000 * 60 * 5,
+})
+export const useAllSongsForSearch = () => useQuery(songsForSearchQuery)
+
+/** Pieśń złożona z tego, co już jest w telefonie. Nie wiadomo z tego, kto dodał tag, więc tagi nie mają koloru źródła. */
+function songFromList(qc: QueryClient, songId: string): SongDetail | undefined {
+  const song = qc.getQueryData(songsForSearchQuery.queryKey)?.find(s => s.id === songId)
+  if (!song) return undefined
+  const tags = new Map(qc.getQueryData(tagsQuery.queryKey)?.map(t => [t.id, t]))
+  return {
+    ...song,
+    song_tags: song.tagIds.flatMap(id => tags.get(id) ?? []).map(tag =>
+      ({ song_id: songId, tag_id: tag.id, source: 'confirmed', pending_removal: false, tag })),
+  }
 }
 
+/**
+ * Pełna pieśń z serwera, a do tego czasu (albo bez zasięgu) jej wersja z listy,
+ * dzięki czemu podgląd otwiera się od razu. `complete` mówi, która to z nich.
+ */
 export function useSongDetail(songId: string | null) {
-  return useQuery({
+  const qc = useQueryClient()
+  const { data } = useQuery({
     queryKey: qk.songDetail(songId ?? ''),
     enabled: !!songId,
     queryFn: async () => {
@@ -92,6 +109,8 @@ export function useSongDetail(songId: string | null) {
     },
     staleTime: 1000 * 60 * 5,
   })
+  const fromList = useMemo(() => songId && !data ? songFromList(qc, songId) : undefined, [qc, songId, data])
+  return { data: data ?? fromList, complete: !!data }
 }
 
 export function useSongHistory(songId: string | null, locationId?: string) {

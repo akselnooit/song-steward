@@ -25,7 +25,7 @@ export function SongOverlay() {
   const navigate = useNavigate()
   const { songId, preferredServiceId, closeSong, goPrev, goNext, canGoPrev, canGoNext } = useSongOverlay()
   const [locationId] = useLocationFilter()
-  const { data: song } = useSongDetail(songId)
+  const { data: song, complete } = useSongDetail(songId)
   // Nabożeństwo wskazane przez ekran wywołujący. Dociągamy je osobno (a nie
   // szukamy w `services`), bo może być przeszłe albo z innej lokalizacji niż
   // globalny filtr — a i tak jest już w cache'u, jeśli przyszliśmy z ekranu Live.
@@ -265,9 +265,9 @@ export function SongOverlay() {
             <h2 className="t-title" style={{ fontSize: 23, margin: '0 0 10px', lineHeight: 1.15 }}>
               {song.title}
             </h2>
-            <div style={{ color: 'var(--text-3)', fontSize: 14, marginBottom: 8 }}>{song.author}</div>
+            <div style={{ color: 'var(--text-3)', fontSize: 15, marginBottom: 8 }}>{song.author}</div>
             {song.original_key && (
-              <div className="t-mono" style={{ fontSize: 13, color: 'var(--accent)', fontWeight: 600 }}>
+              <div className="svc-key">
                 {keyLabel(song.original_key, song.minor ?? false)}
               </div>
             )}
@@ -281,7 +281,7 @@ export function SongOverlay() {
                   {upcomingServices.length > 1 ? 'Nabożeństwo' : 'Najbliższe nabożeństwo'}
                 </span>
                 {selectedService.date === today && (
-                  <span style={{ background: 'var(--accent)', color: 'var(--accent-contrast)', fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 'var(--r-pill)' }}>DZIŚ</span>
+                  <span className="today-pill">DZIŚ</span>
                 )}
               </div>
               {upcomingServices.length > 1 ? (
@@ -292,7 +292,7 @@ export function SongOverlay() {
                 >
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 13.5, fontWeight: 600 }}>{selectedService.category.name}</div>
-                    <div style={{ fontSize: 12.5, color: 'var(--text-3)' }}>{formatWhen(selectedService.date, selectedService.start_time)} · {selectedService.location.name}</div>
+                    <div style={{ fontSize: 14, color: 'var(--text-3)' }}>{formatWhen(selectedService.date, selectedService.start_time)} · {selectedService.location.name}</div>
                   </div>
                   <ChevronDown size={18} strokeWidth={1.7} style={{ color: 'var(--text-3)', flexShrink: 0 }} />
                 </button>
@@ -326,7 +326,7 @@ export function SongOverlay() {
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
                 {[...selectedTags, ...removedByAi].map(st => (
-                  <button key={st.tag_id} className={`tag ${st.pending_removal ? 'ai-out' : `src-${st.source}`}`}
+                  <button key={st.tag_id} className={`tag ${st.pending_removal ? 'ai-out' : complete ? `src-${st.source}` : ''}`}
                     onClick={() => setInfoTagId(st.tag_id)}>
                     {st.proposal ? <Sparkles size={12} strokeWidth={2} /> : <span className="dot" />}
                     {st.tag.name}
@@ -341,6 +341,7 @@ export function SongOverlay() {
             <button
               className="btn btn-ghost btn-block"
               style={{ justifyContent: 'flex-start', gap: 8 }}
+              disabled={!complete}
               onClick={() => setTagSheetOpen(true)}
             >
               <Pencil size={15} strokeWidth={1.7} /> Edytuj tagi
@@ -393,7 +394,7 @@ export function SongOverlay() {
                     if (isPendingRemoval) {
                       pillStyle = { textDecoration: 'line-through', background: 'var(--danger-soft)', color: 'var(--danger)', borderColor: 'var(--danger-bd)' }
                     } else if (!isActive) {
-                      pillStyle = { opacity: 0.55, borderStyle: 'dashed' }
+                      pillStyle = { background: 'transparent', borderStyle: 'dashed', borderColor: 'var(--border-strong)' }
                     }
 
                     return (
@@ -525,10 +526,10 @@ export function SongOverlay() {
               >
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>{s.category.name}</div>
-                  <div style={{ fontSize: 12.5, color: 'var(--text-3)' }}>{formatWhen(s.date, s.start_time)} · {s.location.name}</div>
+                  <div style={{ fontSize: 14, color: 'var(--text-3)' }}>{formatWhen(s.date, s.start_time)} · {s.location.name}</div>
                 </div>
                 {s.date === today && (
-                  <span style={{ background: 'var(--accent)', color: 'var(--accent-contrast)', fontSize: 10, fontWeight: 700, padding: '2px 8px', borderRadius: 'var(--r-pill)' }}>DZIŚ</span>
+                  <span className="today-pill">DZIŚ</span>
                 )}
                 {selectedService && s.id === selectedService.id && (
                   <Check size={16} strokeWidth={2} style={{ color: 'var(--accent)', flexShrink: 0 }} />

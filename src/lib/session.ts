@@ -28,8 +28,15 @@ function readCopy(): State {
 let state: State = readCopy()
 const listeners = new Set<() => void>()
 
+const idOf = (s: State) => s && s !== 'pending' ? s.id : null
+let onLeave = () => {}
+/** Wylogowanie albo inne konto: dane poprzedniej osoby nie mogą zostać w telefonie. */
+export const whenUserLeaves = (work: () => void) => { onLeave = work }
+
 function set(next: State) {
+  const left = idOf(state) !== null && idOf(state) !== idOf(next)
   state = next
+  if (left) onLeave()
   try {
     if (next && next !== 'pending') localStorage.setItem(KEY, JSON.stringify(next))
     else localStorage.removeItem(KEY)

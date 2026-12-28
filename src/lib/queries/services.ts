@@ -1,4 +1,5 @@
-import { useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { useMemo } from 'react'
+import { queryOptions, useQuery, useMutation, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { db } from '../db'
 import { useLocationFilter } from '../../hooks/useLocationFilter'
 import { todayStr } from '../dates'
@@ -91,42 +92,40 @@ export function useSungServiceSongs() {
   })
 }
 
-export function useServices(locationId?: string) {
-  return useQuery({
-    queryKey: qk.services(locationId),
-    queryFn: async () => {
-      let q = db
-        .from('services')
-        .select('id, date, start_time, notes, location_id, category_id, worship_leader_id, location:locations(id, name), category:service_categories(id, name), leader:worship_leaders(id, name)')
-        // Najnowsze pierwsze, a w obrębie dnia — najpóźniejsze. `created_at`
-        // świadomie NIE bierze już udziału: kolejność dodawania wpisów do apki nie
-        // mówi nic o kolejności nabożeństw. Od tego jest godzina.
-        .order('date', { ascending: false })
-        .order('start_time', { ascending: false })
-      if (locationId) q = q.eq('location_id', locationId)
-      const { data, error } = await q
-      if (error) throw error
-      return data as unknown as ServiceWithRefs[]
-    },
-    staleTime: 1000 * 60 * 2,
-  })
-}
+export const servicesQuery = (locationId?: string) => queryOptions({
+  queryKey: qk.services(locationId),
+  queryFn: async () => {
+    let q = db
+      .from('services')
+      .select('id, date, start_time, notes, location_id, category_id, worship_leader_id, location:locations(id, name), category:service_categories(id, name), leader:worship_leaders(id, name)')
+      // Najnowsze pierwsze, a w obrębie dnia — najpóźniejsze. `created_at`
+      // świadomie NIE bierze już udziału: kolejność dodawania wpisów do apki nie
+      // mówi nic o kolejności nabożeństw. Od tego jest godzina.
+      .order('date', { ascending: false })
+      .order('start_time', { ascending: false })
+    if (locationId) q = q.eq('location_id', locationId)
+    const { data, error } = await q
+    if (error) throw error
+    return data as unknown as ServiceWithRefs[]
+  },
+  staleTime: 1000 * 60 * 2,
+})
+export const useServices = (locationId?: string) => useQuery(servicesQuery(locationId))
 
-export function useService(serviceId: string | null) {
-  return useQuery({
-    queryKey: ['service', serviceId],
-    enabled: !!serviceId,
-    queryFn: async () => {
-      const { data, error } = await db
-        .from('services')
-        .select('id, date, start_time, notes, location_id, category_id, worship_leader_id, location:locations(id, name), category:service_categories(id, name), leader:worship_leaders(id, name)')
-        .eq('id', serviceId!)
-        .single()
-      if (error) throw error
-      return data as unknown as ServiceWithRefs
-    },
-  })
-}
+export const serviceQuery = (serviceId: string | null) => queryOptions({
+  queryKey: ['service', serviceId],
+  enabled: !!serviceId,
+  queryFn: async () => {
+    const { data, error } = await db
+      .from('services')
+      .select('id, date, start_time, notes, location_id, category_id, worship_leader_id, location:locations(id, name), category:service_categories(id, name), leader:worship_leaders(id, name)')
+      .eq('id', serviceId!)
+      .single()
+    if (error) throw error
+    return data as unknown as ServiceWithRefs
+  },
+})
+export const useService = (serviceId: string | null) => useQuery(serviceQuery(serviceId))
 
 export function useUpdateService() {
   const qc = useQueryClient()
@@ -184,22 +183,21 @@ export function useDeleteService() {
   })
 }
 
-export function useServiceSongs(serviceId: string | null) {
-  return useQuery({
-    queryKey: qk.serviceSongs(serviceId ?? ''),
-    enabled: !!serviceId,
-    queryFn: async () => {
-      const { data, error } = await db
-        .from('service_songs')
-        .select('id, service_id, song_id, status, song_order, added_at, song:songs(id, collection_id, number, title, author, original_key, minor, collection:collections(id, name, short_name))')
-        .eq('service_id', serviceId!)
-        .order('song_order', { nullsFirst: false })
-      if (error) throw error
-      return data as unknown as ServiceSongWithSong[]
-    },
-    staleTime: 0,
-  })
-}
+export const serviceSongsQuery = (serviceId: string | null) => queryOptions({
+  queryKey: qk.serviceSongs(serviceId ?? ''),
+  enabled: !!serviceId,
+  queryFn: async () => {
+    const { data, error } = await db
+      .from('service_songs')
+      .select('id, service_id, song_id, status, song_order, added_at, song:songs(id, collection_id, number, title, author, original_key, minor, collection:collections(id, name, short_name))')
+      .eq('service_id', serviceId!)
+      .order('song_order', { nullsFirst: false })
+    if (error) throw error
+    return data as unknown as ServiceSongWithSong[]
+  },
+  staleTime: 0,
+})
+export const useServiceSongs = (serviceId: string | null) => useQuery(serviceSongsQuery(serviceId))
 
 // Liczniki pieśni (zaśpiewane/zaplanowane) dla zestawu nabożeństw — na kafelki
 // strony głównej. staleTime 0 + inwalidacja w mutacjach service_songs zapewniają,
@@ -246,17 +244,15 @@ export function useTodayServiceSongIds() {
         .select('song_id, status')
         .in('service_id', todayIds)
       if (error) throw error
-      const sung = new Set<string>()
-      const planned = new Set<string>()
-      for (const r of data as { song_id: string; status: 'planned' | 'sung' }[]) {
-        if (r.status === 'sung') sung.add(r.song_id)
-        else planned.add(r.song_id)
-      }
-      return { sung, planned }
+      return data as { song_id: string; status: 'planned' | 'sung' }[]
     },
     staleTime: 0,
   })
-  return query.data ?? { sung: new Set<string>(), planned: new Set<string>() }
+  // Zbiory powstają dopiero tutaj, bo kopia w telefonie to JSON, a on zbiorów nie zna.
+  return useMemo(() => {
+    const withStatus = (status: string) => new Set(query.data?.filter(r => r.status === status).map(r => r.song_id))
+    return { sung: withStatus('sung'), planned: withStatus('planned') }
+  }, [query.data])
 }
 
 export function useCreateService() {
@@ -352,6 +348,25 @@ export function useRemoveServiceSong() {
       return { removed: before.filter(r => r.id === id) }
     },
     onError: (_err, { service_id }, ctx) => undoServiceSongs(qc, service_id, rows => [...rows, ...(ctx?.removed ?? [])]),
+    onSettled: () => refreshAfterLastWrite(qc),
+  })
+}
+
+/** Cofnięcie: przywraca wiersz dokładnie takim, jaki był, czy został usunięty, czy oznaczony jako zaśpiewany. */
+export function useRestoreServiceSong() {
+  const qc = useQueryClient()
+  return useMutation({
+    ...serviceSongWrite,
+    meta: { failed: 'Nie cofnięto zmiany', retry: true },
+    mutationFn: async ({ id, service_id, song_id, status, song_order, added_at }: ServiceSongWithSong) => {
+      const { error } = await db.from('service_songs').upsert({ id, service_id, song_id, status, song_order, added_at })
+      if (error) throw error
+    },
+    onMutate: async (row) => {
+      const before = await changeServiceSongs(qc, row.service_id, rows => [...rows.filter(r => r.id !== row.id), row])
+      return { before: before.filter(r => r.id === row.id) }
+    },
+    onError: (_err, row, ctx) => undoServiceSongs(qc, row.service_id, rows => [...rows.filter(r => r.id !== row.id), ...(ctx?.before ?? [])]),
     onSettled: () => refreshAfterLastWrite(qc),
   })
 }

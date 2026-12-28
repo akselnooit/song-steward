@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, Check, ChevronRight, Info, Sparkles, Undo2 } from 'lucide-react'
+import { ArrowLeft, Check, ChevronRight, Info, Sparkles } from 'lucide-react'
 import { HRow, Sheet } from '../components/ui'
 import { TagInfoSheet } from '../components/TagInfo'
+import { UndoToast, useUndoToast } from '../components/UndoToast'
 import { useSongOverlay } from '../contexts/SongOverlayContext'
 import {
   useDecideProposals, useProposalSongs, useReopenProposals,
@@ -104,7 +105,7 @@ export function Proposals() {
   const [limit, setLimit] = useState(PAGE)
   const [info, setInfo] = useState<TagProposal | null>(null)
   const [confirmAll, setConfirmAll] = useState(false)
-  const [last, setLast] = useState<{ label: string; decisions: Decision[]; before: ProposalSong[] } | null>(null)
+  const [last, showLast] = useUndoToast()
 
   const byTag = useMemo(() => {
     const counts = new Map<string, { name: string; count: number }>()
@@ -130,15 +131,10 @@ export function Proposals() {
     return () => watch.disconnect()
   }, [limit, shown.length])
 
-  useEffect(() => {
-    if (!last) return
-    const timer = setTimeout(() => setLast(null), 8000)
-    return () => clearTimeout(timer)
-  }, [last])
-
   const save = (label: string, decisions: Decision[]) => {
     const ids = new Set(decisions.map(d => d.song_id))
-    setLast({ label, decisions, before: songs.filter(s => ids.has(s.id)) })
+    const before = songs.filter(s => ids.has(s.id))
+    showLast({ text: `Zapisano: ${label}`, undo: () => reopen.mutate({ decisions, before }) })
     decide.mutate({ decisions })
   }
 
@@ -188,14 +184,7 @@ export function Proposals() {
         {shown.length > limit && <div ref={more} style={{ height: 1 }} />}
       </div>
 
-      {last && (
-        <div className="undo-toast" role="status">
-          <span>Zapisano: {last.label}</span>
-          <button onClick={() => { reopen.mutate({ decisions: last.decisions, before: last.before }); setLast(null) }}>
-            <Undo2 size={16} strokeWidth={2} /> Cofnij
-          </button>
-        </div>
-      )}
+      <UndoToast last={last} onClose={() => showLast(null)} />
 
       <TagInfoSheet tagId={info?.tag_id ?? null} proposal={info} onClose={() => setInfo(null)} />
 

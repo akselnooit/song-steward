@@ -22,7 +22,7 @@ To pixel-perfect makieta — finalne kolory, typografia, odstępy, promienie, in
 ## 3. Kontekst produktu
 
 **Song Steward** to mobilna aplikacja (PWA) dla prowadzących uwielbienie w zborze. Używana **jedną ręką, na scenie, często w półmroku**. Kluczowe cechy:
-- **Mobile-first**, online-only (bez trybu offline w tym zakresie).
+- **Mobile-first**, online-only (bez trybu offline w tym zakresie). *Od 2026-12-28 nieaktualne: kolory, czcionki i działanie bez zasięgu opisuje `song-steward-app-spec.md`.*
 - **Logowanie magic-link, tylko na zaproszenie** — cała aplikacja za bramką auth. Model dostępu: „zalogowany = pełny dostęp do wszystkiego, niezalogowany = nic".
 - Jedna **wspólna przestrzeń** danych dla całego zespołu (brak ról/uprawnień granularnych).
 - Język UI: **polski** (całe copy w prototypie jest finalne).

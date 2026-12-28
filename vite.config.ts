@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { defineConfig, type Plugin } from 'vite'
 import react from '@vitejs/plugin-react'
 import tailwindcss from '@tailwindcss/vite'
@@ -18,6 +19,24 @@ function versionManifest(id: string): Plugin {
   }
 }
 
+// Składa `src/sw.js` w dist/sw.js z listą plików tej wersji (kod, style, czcionki, obrazki).
+function offlineFiles(id: string): Plugin {
+  return {
+    name: 'ss-offline-files',
+    enforce: 'post',
+    generateBundle(_, bundle) {
+      const files = Object.keys(bundle).filter(f => f.startsWith('assets/')).map(f => `/${f}`)
+      const entry = Object.values(bundle).find(f => f.type === 'chunk' && f.isEntry)?.fileName
+      if (!entry) throw new Error('Brak głównego pliku aplikacji')
+      const source = readFileSync('src/sw.js', 'utf8')
+        .replace("'__FILES__'", [...files, '/favicon.svg', '/apple-touch-icon.png', '/manifest.json'].map(f => JSON.stringify(f)).join(', '))
+        .replace('__ENTRY__', entry)
+        .replace('__BUILD_ID__', id)
+      this.emitFile({ type: 'asset', fileName: 'sw.js', source })
+    },
+  }
+}
+
 export default defineConfig({
   define: {
     __BUILD_ID__: JSON.stringify(buildId),
@@ -30,5 +49,6 @@ export default defineConfig({
     react(),
     tailwindcss(),
     versionManifest(buildId),
+    offlineFiles(buildId),
   ],
 })

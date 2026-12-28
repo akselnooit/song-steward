@@ -40,6 +40,7 @@
 ## Inne
 
 - **Wersja aplikacji w Ustawieniach** — Ustawienia → Preferencje pokazują na sztywno `v2.0`, niezwiązane z buildem. Build ma już własny identyfikator (`__BUILD_ID__` / `version.json`, używany przez baner „Dostępna nowa wersja") — można go pokazać (np. data builda albo hash commita z GitHub Actions) albo usunąć wiersz.
+- **Zapisy bez zasięgu po zamknięciu aplikacji** — Pieśń oznaczona bez zasięgu wysyła się po jego powrocie, ale tylko gdy aplikacja jest nadal otwarta. Można trzymać czekające zapisy w telefonie razem z kopią danych (`src/lib/offline.ts`).
 - **Nauka na pamięć** — Tryb quizu do uczenia się numerów i tytułów pieśni na pamięć (np. "Jaki numer to *Zbawienie z Pana*?" lub "Jak się nazywa DP 47?")
 - **Lepsze statystyki** — Osobna strona ze szczegółowymi statystykami śpiewanych pieśni (kliknięcie w „Najczęściej śpiewane" na pulpicie otwiera stronę). Przy okazji: sortowanie „Dawno"/„Często" na ekranie Pieśni liczy dziś statystyki na telefonie — zgodnie z zasadami projektu powinno przejść do funkcji SQL.
 - **Konflikty edycji notatek** — Obsługa sytuacji gdy Aksel i Edwin jednocześnie edytują notatkę przy nabożeństwie

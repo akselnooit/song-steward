@@ -23,9 +23,26 @@ export function formatDateWithYearPL(dateStr: string): string {
   return parse(dateStr).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' })
 }
 
-/** „czw, 6 sie 2026" — lista „Nabożeństwa". */
-export function formatDateCompactPL(dateStr: string): string {
-  return parse(dateStr).toLocaleDateString('pl-PL', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })
+/** „Grudzień 2026" z „2026-12" — nagłówki na liście „Nabożeństwa". */
+export function monthPL(month: string): string {
+  const name = parse(`${month}-01`).toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' })
+  return name[0].toUpperCase() + name.slice(1)
+}
+
+/** „niedz.", „czw." — pod numerem dnia na liście „Nabożeństwa". */
+export function weekdayPL(dateStr: string): string {
+  return parse(dateStr).toLocaleDateString('pl-PL', { weekday: 'short' })
+}
+
+/** „sty" — pod numerem dnia, gdy lista obejmuje różne miesiące. */
+export function shortMonthPL(dateStr: string): string {
+  return parse(dateStr).toLocaleDateString('pl-PL', { month: 'short' })
+}
+
+/** „jutro", „za 5 dni" — karta nadchodzącego nabożeństwa. */
+export function untilDayPL(dateStr: string): string {
+  const n = -daysAgo(dateStr)
+  return n <= 0 ? 'dziś' : n === 1 ? 'jutro' : `za ${n} dni`
 }
 
 /** Data dzienna: 27.07, a przy innym roku 27.07.25 — żeby stare wpisy nie kłamały. */

@@ -1,19 +1,17 @@
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { queryOptions, useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
 import { db } from '../db'
 import { qk } from './keys'
 import type { Collection, Location, ServiceCategory, WorshipLeader, TagCategory, Tag } from '../types'
 
-export function useCollections() {
-  return useQuery({
-    queryKey: qk.collections(),
-    queryFn: async () => {
-      const { data, error } = await db.from('collections').select('id, name, short_name').order('name')
-      if (error) throw error
-      return data as Collection[]
-    },
-    staleTime: Infinity,
-  })
-}
+export const collectionsQuery = queryOptions({
+  queryKey: qk.collections(),
+  queryFn: async () => {
+    const { data, error } = await db.from('collections').select('id, name, short_name').order('name')
+    if (error) throw error
+    return data as Collection[]
+  },
+})
+export const useCollections = () => useQuery(collectionsQuery)
 
 export function useLocations() {
   return useQuery({
@@ -23,7 +21,6 @@ export function useLocations() {
       if (error) throw error
       return data as Location[]
     },
-    staleTime: Infinity,
   })
 }
 
@@ -35,7 +32,6 @@ export function useServiceCategories() {
       if (error) throw error
       return data as ServiceCategory[]
     },
-    staleTime: Infinity,
   })
 }
 
@@ -47,33 +43,30 @@ export function useWorshipLeaders() {
       if (error) throw error
       return data as WorshipLeader[]
     },
-    staleTime: Infinity,
   })
 }
 
-export function useTagCategories() {
-  return useQuery({
-    queryKey: qk.tagCategories(),
-    queryFn: async () => {
-      const { data, error } = await db.from('tag_categories').select('id, name, user_editable').order('name')
-      if (error) throw error
-      return data as TagCategory[]
-    },
-    staleTime: 1000 * 60 * 10,
-  })
-}
+export const tagCategoriesQuery = queryOptions({
+  queryKey: qk.tagCategories(),
+  queryFn: async () => {
+    const { data, error } = await db.from('tag_categories').select('id, name, user_editable').order('name')
+    if (error) throw error
+    return data as TagCategory[]
+  },
+  staleTime: 1000 * 60 * 10,
+})
+export const useTagCategories = () => useQuery(tagCategoriesQuery)
 
-export function useTags() {
-  return useQuery({
-    queryKey: qk.tags(),
-    queryFn: async () => {
-      const { data, error } = await db.from('tags').select('id, category_id, name, description').order('name')
-      if (error) throw error
-      return data as Tag[]
-    },
-    staleTime: 1000 * 60 * 10,
-  })
-}
+export const tagsQuery = queryOptions({
+  queryKey: qk.tags(),
+  queryFn: async () => {
+    const { data, error } = await db.from('tags').select('id, category_id, name, description').order('name')
+    if (error) throw error
+    return data as Tag[]
+  },
+  staleTime: 1000 * 60 * 10,
+})
+export const useTags = () => useQuery(tagsQuery)
 
 // ── Mutations ────────────────────────────────────────────────────
 

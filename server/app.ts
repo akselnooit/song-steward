@@ -31,8 +31,7 @@ app.use(secureHeaders({
   referrerPolicy: 'no-referrer',
   contentSecurityPolicy: {
     defaultSrc: ["'self'"],
-    styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
-    fontSrc: ["'self'", 'https://fonts.gstatic.com'],
+    styleSrc: ["'self'", "'unsafe-inline'"],
     imgSrc: ["'self'", 'data:', 'https:'],     // zdjęcia autorów z SongTreasures
     frameAncestors: ["'none'"],
     objectSrc: ["'none'"],
@@ -327,7 +326,7 @@ app.use('/assets/*', async (c, next) => {
 })
 app.use('*', async (c, next) => {
   await next()
-  // index.html i version.json muszą być zawsze świeże, inaczej telefon zostaje na starej wersji.
+  // index.html, sw.js i version.json muszą być zawsze świeże, inaczej telefon zostaje na starej wersji.
   if (!c.res.headers.has('Cache-Control')) c.header('Cache-Control', 'no-cache')
 })
 app.use('*', serveStatic({ root: './dist' }))

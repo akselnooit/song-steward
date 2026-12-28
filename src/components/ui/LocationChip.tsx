@@ -10,9 +10,9 @@ export function LocationChip({ value, onClick }: LocationChipProps) {
 
   if (!active) {
     return (
-      <div className="icon-btn" onClick={onClick} title="Filtr lokalizacji">
-        <MapPin size={19} strokeWidth={1.7} />
-      </div>
+      <button className="icon-btn" onClick={onClick} aria-label="Filtr lokalizacji">
+        <MapPin size={20} strokeWidth={1.7} />
+      </button>
     )
   }
 

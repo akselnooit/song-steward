@@ -154,7 +154,9 @@ added_at TIMESTAMPTZ
 ```
 song-steward/
 ├── src/
-│   ├── main.tsx              # Start: motyw, UpdateBanner
+│   ├── main.tsx              # Start: motyw, UpdateBanner, kopia danych w telefonie
+│   ├── sw.js                 # Pliki aplikacji w telefonie (service worker, składa go vite.config.ts)
+│   ├── fonts.css             # Czcionki z naszego serwera
 │   ├── router.tsx            # createHashRouter + ProtectedRoute
 │   ├── index.css             # Tokeny designu (OKLCH), motywy, style bazowe
 │   ├── screens/              # Dashboard, Songs, Services, Live, Settings, Moderation, Login, Invite, Users
@@ -201,15 +203,17 @@ song-steward/
 - Dolny pasek zakładek: **Pulpit**, **Pieśni**, **Nabożeństwa**. Ekrany Live, Ustawienia i Moderacja są bez paska.
 - **Globalny filtr lokalizacji** (`localStorage['ss_location_id']`) — jedno źródło prawdy dla całej aplikacji, synchronizowane między kartami. Chip lokalizacji: bez filtra = ikona pinezki, z filtrem = chip z nazwą; tap → Ustawienia → Preferencje.
 - **SongOverlay** — globalny arkusz z podglądem pieśni, otwierany z każdej listy (nigdy osobna strona `/songs/:id`); patrz §5.6.
-- **SyncIndicator** — cienki pasek „zapisywanie" (po 400 ms trwania zapisu) i komunikat, czego nie zapisano, z przyciskiem „Ponów". Zapisy pieśni i tagów widać na ekranie od razu; przy zerwanym połączeniu aplikacja sama próbuje jeszcze dwa razy.
+- **SyncIndicator** — cienki pasek „zapisywanie" (po 400 ms trwania zapisu) i komunikat, czego nie zapisano, z przyciskiem „Ponów". Bez zasięgu pokazuje pastylkę „Brak zasięgu”, a gdy coś czeka na wysłanie, prosi, żeby nie zamykać aplikacji. Zapisy pieśni i tagów widać na ekranie od razu; przy zerwanym połączeniu aplikacja sama próbuje jeszcze dwa razy.
 - **Szukanie** (`src/lib/search.ts`) — bez polskich znaków („zrodlo"), zbiór z numerem („km 12", „KM12", „nhv 3" = NDP), słowa w dowolnej kolejności. Dokładny numer i początek tytułu są pierwsze.
-- **Ekran awarii** (`ErrorScreen`) — po polsku, z przyciskiem „Otwórz ponownie".
+- **Cofanie** (`UndoToast`) — po dodaniu, oznaczeniu i usunięciu pieśni oraz po decyzji o propozycjach AI, przez 8 s.
+- **Kolory** — paleta „Nocny granat” (tokeny w `src/index.css`). Napisy mają kontrast co najmniej 4,5 : 1.
+- **Ekran awarii** (`ErrorScreen`) — po polsku, z przyciskiem „Otwórz ponownie". Kasuje też kopię danych w telefonie, bo to ona mogła wywołać awarię.
 - **Tag pill** — tap = dołącz, przytrzymanie ~500 ms lub prawy przycisk = wyklucz; ruch >8 px anuluje.
 
 ### 5.1 Pulpit (`/`)
 
 - Powitanie „Dzień dobry" + imię zalogowanego prowadzącego, chip lokalizacji, ikona ustawień.
-- **Nadchodzące nabożeństwa** (od dziś): jedno = karta, kilka = karuzela. Karta pokazuje „DZIŚ", datę i godzinę, kategorię, lokalizację, prowadzącego i licznik „X zaśpiewanych / Y zaplanowanych”. „Otwórz” prowadzi do Live.
+- **Nadchodzące nabożeństwa** (od dziś): jedno = karta, kilka = karuzela. Karta pokazuje „DZIŚ" albo „za N dni”, datę i godzinę, kategorię, lokalizację, prowadzącego i licznik „X zaśpiewanych / Y zaplanowanych”. „Otwórz” prowadzi do Live.
 - **Baner moderacji** „Moderacja tagów · N oczekujących zmian”, gdy jest coś do zatwierdzenia.
 - Przycisk **„Nowe nabożeństwo”** (arkusz NewServiceSheet).
 - **„Ostatnio odbyte”** — poziomy pasek do 10 ostatnich nabożeństw + kafelek „Więcej” (→ `/services`).
@@ -228,8 +232,8 @@ song-steward/
 
 ### 5.3 Nabożeństwa (`/services`)
 
-- Lista wszystkich nabożeństw w globalnej lokalizacji, od najnowszych (data + godzina).
-- Usuwanie: pierwszy tap na kosz uzbraja (3 s, „Kliknij kosz jeszcze raz, aby usunąć”), drugi usuwa.
+- Nabożeństwa w globalnej lokalizacji: „Nadchodzące” od najbliższego (z dzisiejszym), niżej minione w miesiącach od najnowszego, z liczbą zaśpiewanych pieśni.
+- Usuwanie jest w edycji nabożeństwa (ołówek na ekranie Live), z pytaniem.
 - „+” otwiera NewServiceSheet. Pozycja przewinięcia jest pamiętana w obrębie sesji.
 
 **NewServiceSheet / edycja nabożeństwa:** data (domyślnie dziś), **godzina — obowiązkowa, bez wartości domyślnej** (szybkie kafelki 11:00, 12:00, 19:00, 20:00 lub „Inna…” z wyborem co kwadrans), lokalizacja (domyślnie globalna), kategoria (posortowana wg użycia), „Prowadzący muzykę (opcjonalnie)” (domyślnie zalogowany). Ta sama data + lokalizacja + godzina blokuje zapis.
@@ -237,10 +241,12 @@ song-steward/
 ### 5.4 Prowadzenie nabożeństwa (`/live/:id`)
 
 - Ekran nie gaśnie (Wake Lock). Strzałki lub swipe w poziomie przełączają między nabożeństwami, jeśli weszliśmy z listy.
-- Ołówek → edycja nabożeństwa (te same pola co przy tworzeniu).
+- Ołówek → edycja nabożeństwa (te same pola co przy tworzeniu) i „Usuń nabożeństwo”.
 - **Notatki** — tap otwiera pełnoekranowy edytor. Autozapis (po 2,5 s bez pisania, najrzadziej co 10 s w trakcie, ponawianie, zapis przy zamknięciu/ukryciu aplikacji). Szkic trzymany lokalnie w `ss-notes-draft:<id>` i przywracany, jeśli nie trafił do bazy.
 - **„Dodaj pieśń: tytuł lub numer”** — 4 najlepsze wyniki; zakładka = zaplanuj, ✓ = zaśpiewana, tap = SongOverlay.
-- **„Zaplanowane”** — przeciąganie (przytrzymanie 400 ms na dotyku), ✓ przenosi do zaśpiewanych, ✗ usuwa.
+- Wiersz pieśni: zbiór z numerem, tonacja, tytuł. Po prawej najwyżej jeden przycisk.
+- **„Zaplanowane”** — przeciąganie (przytrzymanie 400 ms na dotyku), ✓ przenosi do zaśpiewanych.
+- **„Usuń z listy…”** — zamienia przyciski po prawej na ✗ w obu listach, „Gotowe” kończy. Osobny tryb, bo ✗ obok ✓ łatwo było trafić przez pomyłkę.
 - **„Zaśpiewane”** — najnowsze na górze, z możliwością przeciągania.
 - Oznaczenie zaplanowanej pieśni jako zaśpiewanej **zmienia status** tego samego wiersza (bez duplikatu). Ponowne oznaczenie zaśpiewanej pyta „Dodaj mimo to”.
 
@@ -304,7 +310,11 @@ Zapraszanie, edycja (nazwa, nazwa w Telegramie, prowadzący), nowe zaproszenie, 
 - `touch-action: manipulation`, brak podświetlenia tapnięcia
 - Motyw jasny i ciemny wszędzie; animacje tylko „wprowadzają” element (z `prefers-reduced-motion`)
 - **Wake Lock** — na ekranie Live i przy otwartym SongOverlay
-- **Wykrywanie nowej wersji** (bez service workera): build zapisuje `version.json` z `buildId`; aplikacja sprawdza go przy starcie i powrocie do aplikacji i pokazuje baner „Dostępna nowa wersja” z przyciskiem „Odśwież”
+- **Bez zasięgu** otwiera się cała aplikacja, śpiewnik, tagi, nabożeństwa i trzy najbliższe zestawy:
+  - pliki aplikacji trzyma `src/sw.js`, osobny komplet dla każdej wersji,
+  - dane trzyma `src/lib/offline.ts` w IndexedDB przez 14 dni; znikają przy wylogowaniu; po zmianie kształtu zapytania trzeba podnieść `buster`,
+  - zapisy pieśni zrobione bez zasięgu wysyłają się po jego powrocie, ale tylko jeśli nikt nie zamknie aplikacji.
+- **Nowa wersja:** build zapisuje `version.json` z `buildId`; aplikacja sprawdza go przy starcie i powrocie. Otwiera się zawsze to, co jest w telefonie, a nowa wersja pobiera się w tle. Gdy jest gotowa, widać baner „Dostępna nowa wersja” z przyciskiem „Odśwież”; bez niego włączy się przy następnym otwarciu
 
 ---
 

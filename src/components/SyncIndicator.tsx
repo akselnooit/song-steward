@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useIsMutating, useQueryClient, type Mutation } from '@tanstack/react-query'
-import { AlertCircle, X } from 'lucide-react'
+import { AlertCircle, CloudOff, X } from 'lucide-react'
+import { useOnline } from '../hooks/useOnline'
 import { NOTES_MUTATION_KEY } from '../lib/queries/services'
 import { isConnectionError } from '../lib/queries/writes'
 
@@ -28,6 +29,7 @@ export function SyncIndicator() {
   const isMutating = useIsMutating({ predicate: m => !isNotes(m) })
   const [failed, setFailed] = useState<AnyMutation[]>([])
   const [slow, setSlow] = useState(false)
+  const online = useOnline()
 
   useEffect(() => qc.getMutationCache().subscribe(event => {
     if (event.type !== 'updated' || event.action.type !== 'error' || isNotes(event.mutation)) return
@@ -61,6 +63,16 @@ export function SyncIndicator() {
         <button className="sync-close" aria-label="Zamknij komunikat" onClick={() => setFailed([])}>
           <X size={16} strokeWidth={2} />
         </button>
+      </div>
+    )
+  }
+
+  // Czekające zmiany są tylko w pamięci otwartej aplikacji, więc trzeba uprzedzić, zanim ktoś ją zamknie.
+  if (!online) {
+    return (
+      <div className={`offline-pill${isMutating ? ' waiting-writes' : ''}`} role="status">
+        <CloudOff size={16} strokeWidth={2} />
+        {isMutating ? `Brak zasięgu. Nie zamykaj, zmiany czekają: ${isMutating}` : 'Brak zasięgu, widzisz zapisaną kopię'}
       </div>
     )
   }

@@ -12,6 +12,8 @@ export function TabBar() {
   const activeIndex = tabs.findIndex(t => t.end ? pathname === t.to : pathname.startsWith(t.to))
 
   return (
+    <>
+    <div className="tabbar-fade" aria-hidden />
     <nav className="tabbar">
       {activeIndex >= 0 && (
         <span className="tab-capsule" aria-hidden style={{ '--active': activeIndex } as React.CSSProperties} />
@@ -28,5 +30,6 @@ export function TabBar() {
         </NavLink>
       ))}
     </nav>
+    </>
   )
 }

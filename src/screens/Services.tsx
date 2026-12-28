@@ -1,58 +1,36 @@
-import { useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, User, Trash2 } from 'lucide-react'
-import { LocationChip } from '../components/ui'
+import { Plus } from 'lucide-react'
+import { LocationChip, Waiting } from '../components/ui'
 import { NewServiceSheet } from '../components/NewServiceSheet'
-import { useServices, useLocations, useDeleteService } from '../lib/queries'
+import { useServices, useLocations, useSungServiceSongs } from '../lib/queries'
 import { useCurrentUser } from '../hooks/useCurrentUser'
 import { useLocationFilter } from '../hooks/useLocationFilter'
 import { useScrollRestore } from '../hooks/useScrollRestore'
 import type { ServiceWithRefs } from '../lib/types'
-import { formatDateCompactPL, formatTimePL, todayStr } from '../lib/dates'
+import { formatTimePL, monthPL, shortMonthPL, todayStr, weekdayPL } from '../lib/dates'
+import { groupServices } from '../lib/serviceList'
 
-function ServiceCard({ service, isToday, onClick, onDelete }: {
-  service: ServiceWithRefs; isToday: boolean; onClick: () => void; onDelete: () => void
+/** Pod numerem dnia stoi to, czego nie mówi nagłówek: przy nadchodzących miesiąc, w miesiącach dzień tygodnia. */
+function ServiceRow({ service, isToday, ahead, sung, onClick }: {
+  service: ServiceWithRefs; isToday: boolean; ahead: boolean; sung: number; onClick: () => void
 }) {
-  const [confirming, setConfirming] = useState(false)
-
-  const handleDelete = (e: React.MouseEvent) => {
-    e.stopPropagation()
-    if (confirming) { onDelete(); setConfirming(false) }
-    else { setConfirming(true); setTimeout(() => setConfirming(false), 3000) }
-  }
-
+  const when = ahead ? `${weekdayPL(service.date)} ${formatTimePL(service.start_time)}` : formatTimePL(service.start_time)
   return (
-    <div className="card" style={{ padding: '14px 16px', cursor: 'pointer', marginBottom: 10, position: 'relative' }} onClick={onClick}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 8 }}>
-        {isToday && (
-          <span style={{ background: 'var(--accent)', color: 'var(--accent-contrast)', fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 'var(--r-pill)' }}>
-            DZIŚ
-          </span>
-        )}
-        <span className="count-line">
-          {formatDateCompactPL(service.date)} · {formatTimePL(service.start_time)}
+    <button className={`svc-row${isToday ? ' today' : ''}`} onClick={onClick}>
+      <span className="svc-day">
+        <b>{Number(service.date.slice(8))}</b>
+        <span>{ahead ? shortMonthPL(service.date) : weekdayPL(service.date)}</span>
+      </span>
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span className="svc-row-title">{service.category.name}</span>
+        <span className="svc-row-sub">
+          {[when, service.location.name, service.leader?.name].filter(Boolean).join(' · ')}
         </span>
-        <button
-          style={{ marginLeft: 'auto', width: 34, height: 34, borderRadius: 'var(--r-sm)', border: '1px solid', display: 'grid', placeItems: 'center', flexShrink: 0, cursor: 'pointer', transition: 'all .15s', background: confirming ? 'var(--danger-soft)' : 'var(--surface-2)', color: confirming ? 'var(--danger)' : 'var(--text-3)', borderColor: confirming ? 'var(--danger-bd)' : 'var(--border)' }}
-          onClick={handleDelete}
-          title={confirming ? 'Kliknij ponownie, aby potwierdzić' : 'Usuń nabożeństwo'}
-        >
-          <Trash2 size={15} strokeWidth={1.7} />
-        </button>
-      </div>
-      <div className="t-title" style={{ fontSize: 17, marginBottom: 6 }}>
-        {service.category.name} · {service.location.name}
-      </div>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: 'var(--text-3)', fontSize: 13 }}>
-        <User size={13} strokeWidth={1.7} />
-        {service.leader?.name ?? '—'}
-      </div>
-      {confirming && (
-        <div style={{ fontSize: 12, color: 'var(--danger)', marginTop: 8 }}>
-          Kliknij kosz jeszcze raz, aby usunąć
-        </div>
-      )}
-    </div>
+      </span>
+      {isToday ? <span className="today-pill">DZIŚ</span>
+        : sung > 0 && <span className="svc-row-n"><b>{sung}</b> {sung === 1 ? 'pieśń' : 'pieśni'}</span>}
+    </button>
   )
 }
 
@@ -63,47 +41,57 @@ export function Services() {
   const [newOpen, setNewOpen] = useState(false)
   const screenRef = useRef<HTMLDivElement>(null)
 
-  const { data: services = [] } = useServices(locationId)
+  const { data: services } = useServices(locationId)
   const { data: locations = [] } = useLocations()
-  const deleteService = useDeleteService()
+  const { data: sungRows = [] } = useSungServiceSongs()
 
   // Powrót z ekranu nabożeństwa ma wracać tam, gdzie użytkownik był — szukanie
   // konkretnego wpisu na długiej liście inaczej zaczyna się od nowa.
-  useScrollRestore('services', screenRef, services.length > 0)
+  useScrollRestore('services', screenRef, !!services?.length)
 
   const today = todayStr()
+  const { upcoming, months } = useMemo(() => groupServices(services ?? [], today), [services, today])
+  const sungIn = useMemo(() => {
+    const counts = new Map<string, number>()
+    for (const { service_id } of sungRows) counts.set(service_id, (counts.get(service_id) ?? 0) + 1)
+    return counts
+  }, [sungRows])
   const locationName = locations.find(l => l.id === locationId)?.name
+
+  const section = (label: string, list: ServiceWithRefs[]) => (
+    <section key={label}>
+      <div className="sec-h"><h2 className="month-h">{label}</h2></div>
+      <div className="card list-rows" style={{ overflow: 'hidden' }}>
+        {list.map(s => (
+          <ServiceRow key={s.id} service={s} isToday={s.date === today} ahead={s.date >= today} sung={sungIn.get(s.id) ?? 0}
+            onClick={() => navigate(`/live/${s.id}`)} />
+        ))}
+      </div>
+    </section>
+  )
 
   return (
     <div className="screen" ref={screenRef}>
-      <div className="app-header">
+      <div className="app-header" style={{ paddingBottom: 0 }}>
         <h1>Nabożeństwa</h1>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <LocationChip value={locationName} onClick={() => navigate('/settings', { state: { tab: 'filters', highlight: 'location' } })} />
-          <button className="icon-btn" onClick={() => setNewOpen(true)}>
-            <Plus size={20} strokeWidth={1.7} />
+          <button className="icon-btn main" aria-label="Nowe nabożeństwo" onClick={() => setNewOpen(true)}>
+            <Plus size={22} strokeWidth={2} />
           </button>
         </div>
       </div>
 
       <div className="screen-pad">
-        {services.length === 0 ? (
-          <div style={{ textAlign: 'center', color: 'var(--text-3)', padding: '40px 0', fontSize: 14 }}>
+        {!services ? <Waiting /> : services.length === 0 && (
+          <div style={{ textAlign: 'center', color: 'var(--text-3)', padding: '40px 0', fontSize: 15 }}>
             {locationId ? `Brak nabożeństw w lokalizacji ${locationName}` : 'Brak nabożeństw'}
           </div>
-        ) : (
-          services.map(s => (
-            <ServiceCard
-              key={s.id}
-              service={s}
-              isToday={s.date === today}
-              onClick={() => navigate(`/live/${s.id}`)}
-              onDelete={() => deleteService.mutate(s.id)}
-            />
-          ))
         )}
+        {upcoming.length > 0 && section('Nadchodzące', upcoming)}
+        {months.map(m => section(monthPL(m.month), m.services))}
         {locationId && (
-          <div className="hint" style={{ justifyContent: 'center', marginTop: 8 }}>
+          <div className="hint" style={{ justifyContent: 'center', marginTop: 14, width: '100%' }}>
             Pokazano nabożeństwa w: {locationName}
           </div>
         )}

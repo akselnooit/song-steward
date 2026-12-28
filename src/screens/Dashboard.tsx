@@ -1,7 +1,7 @@
 import { useState, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Settings, Filter, Plus, User, CalendarDays, ArrowRight, History, BarChart2, Sparkles } from 'lucide-react'
-import { LocationChip } from '../components/ui'
+import { Settings, Filter, Plus, User, CalendarDays, ArrowRight, History, BarChart2, MapPin, Sparkles } from 'lucide-react'
+import { LocationChip, Waiting } from '../components/ui'
 import { WaveformIcon } from '../components/WaveformIcon'
 import { NewServiceSheet } from '../components/NewServiceSheet'
 import { useCurrentUser } from '../hooks/useCurrentUser'
@@ -11,7 +11,7 @@ import { collectionClass } from '../lib/utils'
 import { useServices, useServiceSongCounts, usePendingTags, useProposalCount, useLocations, useTopSung } from '../lib/queries'
 import type { ServiceWithRefs } from '../lib/types'
 import {
-  compareServices, formatDatePL, formatTimePL, relativeDayPL, shortDatePL, todayStr,
+  compareServices, formatDatePL, formatTimePL, relativeDayPL, shortDatePL, todayStr, untilDayPL,
 } from '../lib/dates'
 
 // ── helpers ─────────────────────────────────────────────────────
@@ -27,10 +27,10 @@ function TopRow({ rank, collectionShortName, number, title, count, onClick }: {
   rank: number; collectionShortName: string; number: number; title: string; count: number; onClick: () => void
 }) {
   return (
-    <div className="song-card" style={{ cursor: 'pointer', padding: '13px 4px' }} onClick={onClick}>
+    <div className="song-card" style={{ cursor: 'pointer', padding: '8px 2px' }} onClick={onClick}>
       <span className="rank">{rank}</span>
-      <span className={`badge-col ${collectionClass(collectionShortName)}`} style={{ fontSize: 10, flexShrink: 0 }}>{collectionShortName} {number}</span>
-      <div className="title" style={{ fontSize: 15, flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</div>
+      <span className={`badge-col ${collectionClass(collectionShortName)}`} style={{ flexShrink: 0 }}>{collectionShortName} {number}</span>
+      <div className="title" style={{ fontSize: 16, flex: 1, minWidth: 0, whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</div>
       <span className="count-x">{count}×</span>
     </div>
   )
@@ -70,34 +70,26 @@ function TodayCard({ service, isToday, songCount, onOpen }: {
   service: ServiceWithRefs; isToday: boolean; songCount: { sung: number; planned: number }; onOpen: () => void
 }) {
   return (
-    <div className="card" style={{ padding: 18 }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
-        {isToday && (
-          <span style={{ background: 'var(--accent)', color: 'var(--accent-contrast)', fontSize: 11, fontWeight: 700, padding: '3px 9px', borderRadius: 'var(--r-pill)', letterSpacing: '0.02em' }}>DZIŚ</span>
-        )}
-        <span className="count-line">{formatDatePL(service.date)} · {formatTimePL(service.start_time)}</span>
+    <div className={`hero${isToday ? ' today' : ''}`}>
+      <div className="hero-when">
+        <span className={isToday ? 'today-pill' : 'soon-pill'}>{isToday ? 'DZIŚ' : untilDayPL(service.date)}</span>
+        <span>{formatDatePL(service.date)}</span>
       </div>
-      <div className="t-title" style={{ fontSize: 21, marginBottom: 4 }}>
-        {service.category.name} · {service.location.name}
+      <div className="hero-main">
+        <span className="hero-time">{formatTimePL(service.start_time)}</span>
+        <span className="hero-title">{service.category.name}</span>
       </div>
-      <div style={{ color: 'var(--text-3)', fontSize: 13, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 6 }}>
-        <User size={14} strokeWidth={1.7} />
-        {service.leader?.name ?? '—'}
+      <div className="hero-meta">
+        <span><MapPin size={15} strokeWidth={1.8} /> {service.location.name}</span>
+        {service.leader && <span><User size={15} strokeWidth={1.8} /> {service.leader.name}</span>}
       </div>
-      {isToday ? (
-        // Dzisiejsze: zielony (akcent) przycisk ze wskaźnikiem „na żywo".
-        <button className="btn btn-primary btn-block" onClick={onOpen}>
-          <WaveformIcon size={17} /> Otwórz
-        </button>
-      ) : (
-        // Przyszłe: neutralny „Otwórz", bez wskaźnika „na żywo".
-        <button className="btn btn-ghost btn-block" onClick={onOpen}>
-          Otwórz
-        </button>
-      )}
-      <div style={{ display: 'flex', gap: 14, marginTop: 13, color: 'var(--text-3)', fontSize: 12.5 }}>
-        <span><b style={{ color: 'var(--text-2)' }}>{songCount.sung}</b> zaśpiewanych</span>
-        <span><b style={{ color: 'var(--text-2)' }}>{songCount.planned}</b> zaplanowanych</span>
+      {/* Pełny kolor i wskaźnik „na żywo" tylko dziś, żeby od razu było widać, że to teraz. */}
+      <button className={`btn btn-block ${isToday ? 'btn-primary' : 'btn-ghost'}`} onClick={onOpen}>
+        {isToday && <WaveformIcon size={18} />} Otwórz
+      </button>
+      <div className="hero-counts">
+        <span><b>{songCount.planned}</b> zaplanowanych</span>
+        <span><b>{songCount.sung}</b> zaśpiewanych</span>
       </div>
     </div>
   )
@@ -112,11 +104,13 @@ export function Dashboard() {
   const [locationId] = useLocationFilter()
   const [newServiceOpen, setNewServiceOpen] = useState(false)
 
-  const { data: services = [] } = useServices(locationId)
+  const { data: loadedServices } = useServices(locationId)
+  const services = useMemo(() => loadedServices ?? [], [loadedServices])
   const { data: pendingTags = [] } = usePendingTags()
   const proposalCount = useProposalCount()
   const { data: locations = [] } = useLocations()
-  const { data: topSung = [] } = useTopSung(locationId)
+  const { data: loadedTop } = useTopSung(locationId)
+  const topSung = useMemo(() => loadedTop ?? [], [loadedTop])
 
   const today = todayStr()
   // Nadchodzące = od dziś włącznie, chronologicznie (data, przy remisie godzina).
@@ -128,7 +122,7 @@ export function Dashboard() {
   const isToday = featured?.date === today
 
   // Zakończone = data wcześniejsza niż dziś (nabożeństwo nie ma godziny końca),
-  // od najnowszego. Ograniczone do 10 — w pasku 3 kafelków dalsze przewijanie
+  // od najnowszego. Ograniczone do 10 — w pasku kafelków dalsze przewijanie
   // traci sens, od tego jest kafelek „Więcej" na końcu paska.
   const past = useMemo(
     () => services.filter(s => s.date < today).sort((a, b) => compareServices(b, a)).slice(0, 10),
@@ -171,9 +165,9 @@ export function Dashboard() {
             value={locationName}
             onClick={() => navigate('/settings', { state: { tab: 'filters', highlight: 'location' } })}
           />
-          <div className="icon-btn" onClick={() => navigate('/settings')}>
-            <Settings size={20} strokeWidth={1.7} />
-          </div>
+          <button className="icon-btn" aria-label="Ustawienia" onClick={() => navigate('/settings')}>
+            <Settings size={21} strokeWidth={1.7} />
+          </button>
         </div>
       </div>
 
@@ -205,8 +199,8 @@ export function Dashboard() {
             songCount={countFor(featured.id)}
             onOpen={() => navigate(`/live/${featured.id}`)}
           />
-        ) : (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '16px 4px', color: 'var(--text-3)', fontSize: 13.5 }}>
+        ) : !loadedServices ? <Waiting /> : (
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '16px 4px', color: 'var(--text-3)', fontSize: 15 }}>
             <CalendarDays size={16} strokeWidth={1.5} style={{ flexShrink: 0, opacity: 0.55 }} />
             {locationName ? `Brak nadchodzących nabożeństw w: ${locationName}` : 'Brak nadchodzących nabożeństw'}
           </div>
@@ -216,16 +210,14 @@ export function Dashboard() {
         {pendingCount > 0 && (
           <div className="card" style={{ padding: '12px 14px', marginTop: 12, display: 'flex', alignItems: 'center', gap: 11, cursor: 'pointer' }}
             onClick={() => navigate('/moderation')}>
-            <div style={{ width: 34, height: 34, borderRadius: 'var(--r-sm)', background: 'var(--src-user-soft)', color: 'var(--src-user)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+            <div style={{ width: 38, height: 38, borderRadius: 'var(--r-md)', background: 'var(--src-user-soft)', color: 'var(--src-user)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
               <Filter size={17} strokeWidth={1.7} />
             </div>
             <div style={{ flex: 1 }}>
-              <div style={{ fontWeight: 600, fontSize: 14 }}>Moderacja tagów</div>
+              <div style={{ fontWeight: 600, fontSize: 15 }}>Moderacja tagów</div>
               <div className="count-line">{pendingCount} oczekujących zmian</div>
             </div>
-            <span style={{ background: 'var(--src-user)', color: 'var(--accent-contrast)', fontSize: 12, fontWeight: 700, padding: '3px 10px', borderRadius: 'var(--r-pill)' }}>
-              {pendingCount}
-            </span>
+            <span className="user-count">{pendingCount}</span>
           </div>
         )}
 
@@ -233,7 +225,7 @@ export function Dashboard() {
           <button className="card ai-entry" style={{ marginTop: 12 }} onClick={() => navigate('/tag-proposals')}>
             <span className="ai-ico"><Sparkles size={18} strokeWidth={1.8} /></span>
             <span style={{ flex: 1 }}>
-              <span style={{ display: 'block', fontWeight: 600, fontSize: 14 }}>Propozycje AI</span>
+              <span style={{ display: 'block', fontWeight: 600, fontSize: 15 }}>Propozycje AI</span>
               <span className="count-line">Zmiany w tagach do przejrzenia</span>
             </span>
             <span className="ai-count">{proposalCount}</span>
@@ -245,7 +237,7 @@ export function Dashboard() {
           <Plus size={18} strokeWidth={1.7} /> Nowe nabożeństwo
         </button>
 
-        {/* ostatnio odbyte — poziomy pasek kafelków, 3 widoczne + skrawek */}
+        {/* ostatnio odbyte — poziomy pasek kafelków */}
         {past.length > 0 && (
           <>
             <div className="sec-h">
@@ -280,7 +272,7 @@ export function Dashboard() {
         </div>
         <div className="card list-rows" style={{ padding: '4px 14px' }}>
           {topSung.length === 0
-            ? <div style={{ padding: '14px 0', color: 'var(--text-3)', fontSize: 13 }}>Brak danych</div>
+            ? loadedTop ? <div style={{ padding: '14px 0', color: 'var(--text-3)', fontSize: 14 }}>Brak danych</div> : <Waiting />
             : topSung.map((r, i) => (
               <TopRow key={r.id} rank={i + 1}
                 collectionShortName={r.collection_short_name} number={r.number}

@@ -1,6 +1,6 @@
 import { useState, useMemo, useEffect, useRef } from 'react'
 import { Search, Filter, X, Sparkles } from 'lucide-react'
-import { TagPill, SongCard, CatBlock, Sheet, Scrubber } from '../components/ui'
+import { TagPill, SongCard, CatBlock, Sheet, Scrubber, Waiting } from '../components/ui'
 import { useLongPress } from '../hooks/useLongPress'
 import { useAllSongsForSearch, useSongStats } from '../lib/queries/songs'
 import { useCollections, useTags, useTagCategories, useTodayServiceSongIds, useLocations } from '../lib/queries'
@@ -86,7 +86,8 @@ function StatBadge({ mode, stat }: { mode: SortMode; stat: SongStat | undefined 
 export function Songs() {
   const { openSong } = useSongOverlay()
   const [locationId] = useLocationFilter()
-  const { data: songs = [] } = useAllSongsForSearch()
+  const { data: loadedSongs } = useAllSongsForSearch()
+  const songs = useMemo(() => loadedSongs ?? [], [loadedSongs])
   const { data: collections = [] } = useCollections()
   const { data: allTags = [] } = useTags()
   const { data: tagCategories = [] } = useTagCategories()
@@ -262,7 +263,7 @@ export function Songs() {
       <div className="screen" style={{ paddingTop: 0 }} ref={screenRef}>
         <div className="sticky-head" ref={headRef} style={{ paddingTop: 'env(safe-area-inset-top)' }}>
           <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', marginBottom: 10 }}>
-            <h1 className="t-title" style={{ fontSize: 26, margin: 0 }}>Pieśni</h1>
+            <h1 className="t-title" style={{ fontSize: 28, margin: 0 }}>Pieśni</h1>
             <span className="count-line">
               Znaleziono <b>{sorted.length}</b> {plural(sorted.length)}
             </span>
@@ -362,7 +363,7 @@ export function Songs() {
                 onClick={() => openSong(s.id, songIds)}
               />
             ))}
-            {sorted.length === 0 && (
+            {!loadedSongs ? <Waiting /> : sorted.length === 0 && (
               <div style={{ padding: 28, textAlign: 'center', color: 'var(--text-3)' }}>
                 {/* Wpisana nazwa tagu nie trafia w żaden tytuł — ale pasek
                     podpowiedzi nad listą pokazuje właśnie pasujące tagi. */}

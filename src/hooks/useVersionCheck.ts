@@ -1,10 +1,29 @@
 import { useEffect, useState } from 'react'
 
-// Lekkie wykrywanie nowej wersji BEZ service workera.
-// Porównuje __BUILD_ID__ wkompilowany w działający bundle z buildId w
-// ${base}version.json (świeżo pobranym, z pominięciem cache). Sprawdza przy
-// starcie i za każdym razem, gdy użytkownik wraca do appki (visibilitychange/focus).
-// Nie przeładowuje samo — tylko sygnalizuje; reload następuje na tap w banerze.
+// Porównuje __BUILD_ID__ wkompilowany w działający bundle z buildId w version.json.
+// Sprawdza przy starcie i przy każdym powrocie do aplikacji. Nie przeładowuje samo:
+// robi to dopiero tapnięcie w baner.
+//
+// Pliki aplikacji trzyma w telefonie `sw.js`, więc baner czeka, aż nowa wersja będzie
+// pobrana w całości. Wtedy „Odśwież" działa od razu, także przy słabym zasięgu.
+//
+// Pierwsze `controllerchange` w nowo otwartej aplikacji może być samym włączeniem `sw.js`,
+// a nie zmianą wersji, stąd `controlled`.
+let controlled = !!navigator.serviceWorker?.controller
+let replaced = false
+navigator.serviceWorker?.addEventListener('controllerchange', () => {
+  replaced ||= controlled
+  controlled = true
+})
+
+async function newVersionReady(): Promise<boolean> {
+  const registration = await navigator.serviceWorker?.getRegistration()
+  // Brak własnych plików: nowa wersja włączyła się wcześniej i już je skasowała.
+  if (!registration || replaced || !(await caches.has(`ss-${__BUILD_ID__}`))) return true
+  registration.update().catch(() => {})   // gdy się pobierze i włączy, `controllerchange` sprawdzi jeszcze raz
+  return false
+}
+
 export function useVersionCheck(): boolean {
   const [updateAvailable, setUpdateAvailable] = useState(false)
 
@@ -18,9 +37,8 @@ export function useVersionCheck(): boolean {
         const res = await fetch(url, { cache: 'no-store' })
         if (!res.ok) return
         const data = (await res.json()) as { buildId?: string }
-        if (!cancelled && data.buildId && data.buildId !== __BUILD_ID__) {
-          setUpdateAvailable(true)
-        }
+        if (!data.buildId || data.buildId === __BUILD_ID__) return
+        if (await newVersionReady() && !cancelled) setUpdateAvailable(true)
       } catch {
         // offline albo brak pliku (np. dev server) — cicho ignoruj
       }
@@ -31,11 +49,13 @@ export function useVersionCheck(): boolean {
     const onVisible = () => { if (document.visibilityState === 'visible') check() }
     document.addEventListener('visibilitychange', onVisible)
     window.addEventListener('focus', check)
+    navigator.serviceWorker?.addEventListener('controllerchange', check)
 
     return () => {
       cancelled = true
       document.removeEventListener('visibilitychange', onVisible)
       window.removeEventListener('focus', check)
+      navigator.serviceWorker?.removeEventListener('controllerchange', check)
     }
     // updateAvailable w deps: po wykryciu przestajemy odpytywać (check() zwraca wcześnie)
   }, [updateAvailable])

@@ -38,9 +38,9 @@ export function Moderation() {
 
   return (
     <div className="screen" style={{ paddingTop: 0 }}>
-      <div style={{ padding: '52px 18px 0' }}>
+      <div className="sub-head">
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 12 }}>
-          <button className="icon-btn" onClick={() => navigate(-1)}>
+          <button className="icon-btn" aria-label="Wróć" onClick={() => navigate(-1)}>
             <ArrowLeft size={19} strokeWidth={1.7} />
           </button>
           <h1 className="t-title" style={{ fontSize: 24, margin: 0 }}>Panel moderacji</h1>

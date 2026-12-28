@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { useRouteError } from 'react-router-dom'
+import { forgetCopy } from '../lib/offline'
 
 /** Zamiast angielskiego ekranu awarii routera. Dane są na serwerze, więc wystarczy zacząć od nowa. */
 export function ErrorScreen() {
@@ -14,7 +15,12 @@ export function ErrorScreen() {
           Zapisane pieśni i nabożeństwa są bezpieczne. Otwórz aplikację jeszcze raz.
         </p>
         <button className="btn btn-primary btn-block"
-          onClick={() => { window.location.hash = '#/'; window.location.reload() }}>
+          onClick={async () => {
+            // Awarię mogła wywołać sama kopia w telefonie. Bez jej usunięcia wracałaby przy każdym otwarciu.
+            await Promise.race([forgetCopy(), new Promise(done => setTimeout(done, 1000))])
+            window.location.hash = '#/'
+            window.location.reload()
+          }}>
           Otwórz ponownie
         </button>
       </div>

@@ -45,7 +45,7 @@ export function AccountCard() {
       <span style={{ color: 'var(--text-2)', display: 'grid' }}>{icon}</span>
       <div style={{ flex: 1, minWidth: 0 }}>
         <div style={{ fontSize: 14.5, fontWeight: 500, overflow: 'hidden', textOverflow: 'ellipsis' }}>{title}</div>
-        <div style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 2 }}>{sub}</div>
+        <div style={{ fontSize: 13.5, color: 'var(--text-3)', marginTop: 2 }}>{sub}</div>
       </div>
       {onRemove && (
         <button className="icon-btn" aria-label={`Usuń: ${title}`} disabled={busy} onClick={onRemove}

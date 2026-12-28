@@ -1,30 +1,38 @@
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { RouterProvider } from 'react-router-dom'
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClient } from '@tanstack/react-query'
+import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client'
 import { router } from './router'
 import { UpdateBanner } from './components/UpdateBanner'
+import { applyTheme, savedTheme } from './hooks/useTheme'
+import { forgetCopy, KEEP, persistOptions } from './lib/offline'
+import { whenUserLeaves } from './lib/session'
 import './index.css'
 
-const savedTheme = localStorage.getItem('ss-theme') ?? 'dark'
-document.documentElement.setAttribute('data-theme', savedTheme)
+applyTheme(savedTheme())
 
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
       staleTime: 1000 * 60 * 5,
+      gcTime: KEEP,
       retry: 1,
     },
   },
 })
 
+whenUserLeaves(() => { forgetCopy(queryClient) })
+
+if (import.meta.env.PROD) navigator.serviceWorker?.register('/sw.js').catch(() => {})
+
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <QueryClientProvider client={queryClient}>
+    <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
       <div className="app">
         <RouterProvider router={router} />
         <UpdateBanner />
       </div>
-    </QueryClientProvider>
+    </PersistQueryClientProvider>
   </StrictMode>,
 )

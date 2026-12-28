@@ -13,7 +13,7 @@ interface CatBlockProps {
 export function CatBlock({ name, selectedCount, locked, open, onToggle, children }: CatBlockProps) {
   return (
     <div className="cat-block">
-      <div className="cat-head" onClick={onToggle}>
+      <button className="cat-head" aria-expanded={open} onClick={onToggle}>
         <span className="name">
           {name}
           {locked && <Lock size={13} />}
@@ -24,9 +24,9 @@ export function CatBlock({ name, selectedCount, locked, open, onToggle, children
           )}
           <ChevronRight size={16} strokeWidth={1.7} className={`chev${open ? ' open' : ''}`} />
         </span>
-      </div>
+      </button>
       {open && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 12 }}>
+        <div className="cat-tags">
           {children}
         </div>
       )}
