@@ -10,27 +10,33 @@ import { Live } from './screens/Live'
 import { Settings } from './screens/Settings'
 import { Moderation } from './screens/Moderation'
 import { Users } from './screens/Users'
+import { ErrorScreen } from './screens/ErrorScreen'
 
 export const router = createHashRouter([
-  { path: '/login', element: <Login /> },
-  { path: '/invite/:key', element: <Invite /> },
   {
-    element: <ProtectedRoute />,
+    errorElement: <ErrorScreen />,
     children: [
+      { path: '/login', element: <Login /> },
+      { path: '/invite/:key', element: <Invite /> },
       {
-        path: '/',
-        element: <Layout />,
+        element: <ProtectedRoute />,
         children: [
-          { index: true, element: <Dashboard /> },
-          { path: 'songs', element: <Songs /> },
-          { path: 'search', element: <Navigate to="/songs" replace /> },
-          { path: 'services', element: <Services /> },
+          {
+            path: '/',
+            element: <Layout />,
+            children: [
+              { index: true, element: <Dashboard /> },
+              { path: 'songs', element: <Songs /> },
+              { path: 'search', element: <Navigate to="/songs" replace /> },
+              { path: 'services', element: <Services /> },
+            ],
+          },
+          { path: '/live/:id', element: <Live /> },
+          { path: '/settings', element: <Settings /> },
+          { path: '/moderation', element: <Moderation /> },
+          { path: '/users', element: <Users /> },
         ],
       },
-      { path: '/live/:id', element: <Live /> },
-      { path: '/settings', element: <Settings /> },
-      { path: '/moderation', element: <Moderation /> },
-      { path: '/users', element: <Users /> },
     ],
   },
 ])

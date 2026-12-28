@@ -16,7 +16,7 @@ import {
   useAddLocation, useRenameLocation, useDeleteLocation,
   useAddServiceCategory, useRenameServiceCategory, useDeleteServiceCategory,
   useAddWorshipLeader, useRenameWorshipLeader, useDeleteWorshipLeader,
-  useAddTag, useRenameTag, useDeleteTag, useUsers,
+  useAddTag, useRenameTag, useDeleteTag, useUsers, useServices, useAllSongsForSearch,
 } from '../lib/queries'
 
 // ── DictEditor Sheet ─────────────────────────────────────────────
@@ -39,6 +39,45 @@ const DICTS: DictConfig[] = [
   { key: 'tag_categories',    label: 'Kategorie tagów',      icon: <Tag size={17} strokeWidth={1.7} />,     sub: 'Z flagą edytowalności', readonly: true },
   { key: 'tags',              label: 'Tagi',                 icon: <Bookmark size={17} strokeWidth={1.7} />,sub: 'Wszystkie etykiety' },
 ]
+
+const nabozenstw = (n: number) =>
+  n === 1 ? 'nabożeństwo' : n % 10 >= 2 && n % 10 <= 4 && (n % 100 < 12 || n % 100 > 14) ? 'nabożeństwa' : 'nabożeństw'
+
+/** Pytanie przed usunięciem. Mówi, co zniknie razem z pozycją, bo tego nie widać na liście. */
+function ConfirmDelete({ dictKey, id, name, onCancel, onConfirm }: {
+  dictKey: DictKey; id: string; name: string; onCancel: () => void; onConfirm: () => void
+}) {
+  const { data: songs } = useAllSongsForSearch()
+  const { data: services } = useServices()
+
+  let effect = 'Sprawdzam, gdzie jest używane…'
+  let allowed = false
+  if (dictKey === 'tags') {
+    if (songs) {
+      const n = songs.filter(s => s.tagIds.includes(id)).length
+      effect = n ? `Tag zniknie z ${n} pieśni. Tego nie da się cofnąć.` : 'Nie ma go żadna pieśń.'
+      allowed = true
+    }
+  } else if (services) {
+    const n = services.filter(s => [s.location_id, s.category_id, s.worship_leader_id].includes(id)).length
+    const optional = dictKey === 'worship_leaders'
+    effect = !n ? 'Nie ma tego żadne nabożeństwo.'
+      : optional ? `${n} ${nabozenstw(n)} zostanie bez prowadzącego. Tego nie da się cofnąć.`
+      : `Nie można usunąć, bo używa tego ${n} ${nabozenstw(n)}.`
+    allowed = !n || optional
+  }
+
+  return (
+    <div role="alertdialog" aria-label={`Usunąć: ${name}?`} style={{ flex: 1, minWidth: 0, padding: '4px 0' }}>
+      <div style={{ fontSize: 15, fontWeight: 600 }}>Usunąć „{name}”?</div>
+      <div style={{ fontSize: 13.5, color: 'var(--text-2)', margin: '4px 0 12px', lineHeight: 1.4 }}>{effect}</div>
+      <div style={{ display: 'flex', gap: 10 }}>
+        <button className="btn btn-ghost" style={{ flex: 1 }} onClick={onCancel}>{allowed ? 'Zostaw' : 'Wróć'}</button>
+        {allowed && <button className="btn btn-danger" style={{ flex: 1 }} onClick={onConfirm}>Usuń</button>}
+      </div>
+    </div>
+  )
+}
 
 function DictEditorSheet({ dict, open, onClose }: { dict: DictConfig; open: boolean; onClose: () => void }) {
   const [draft, setDraft] = useState('')
@@ -69,10 +108,12 @@ function DictEditorSheet({ dict, open, onClose }: { dict: DictConfig; open: bool
   const [editId, setEditId] = useState<string | null>(null)
   const [editDraft, setEditDraft] = useState('')
   const [editError, setEditError] = useState<string | null>(null)
+  const [deleteId, setDeleteId] = useState<string | null>(null)
+  const [addError, setAddError] = useState<string | null>(null)
 
   // Zamknij edycję, gdy arkusz zmienia słownik albo filtr kategorii tagów —
   // inaczej otwarty wiersz „zostaje" na pozycji, której już nie widać.
-  useEffect(() => { setEditId(null); setEditError(null) }, [dict.key, tagCatId])
+  useEffect(() => { setEditId(null); setEditError(null); setDeleteId(null); setAddError(null) }, [dict.key, tagCatId])
 
   const items: { id: string; name: string; sub?: string }[] = (() => {
     switch (dict.key) {
@@ -86,27 +127,38 @@ function DictEditorSheet({ dict, open, onClose }: { dict: DictConfig; open: bool
     }
   })()
 
-  const handleAdd = async () => {
-    if (!draft.trim()) return
-    switch (dict.key) {
-      case 'locations': await addLoc.mutateAsync(draft.trim()); break
-      case 'service_categories': await addCat.mutateAsync(draft.trim()); break
-      case 'worship_leaders': await addLeader.mutateAsync(draft.trim()); break
-      case 'tags': if (tagCatId) await addTag.mutateAsync({ name: draft.trim(), category_id: tagCatId }); break
+  const nameError = (err: unknown, other: string) =>
+    (err as { code?: string } | null)?.code === '23505' ? 'Taka nazwa już istnieje' : other
+
+  const handleAdd = () => {
+    const name = draft.trim()
+    if (!name) return
+    // Bez kategorii tag nie ma gdzie trafić, a wpisany tekst nie może po cichu zniknąć.
+    if (dict.key === 'tags' && !tagCatId) { setAddError('Najpierw wybierz kategorię powyżej'); return }
+    const done = {
+      onSuccess: () => { setDraft(''); setAddError(null) },
+      onError: (err: unknown) => setAddError(nameError(err, 'Nie udało się dodać')),
     }
-    setDraft('')
+    switch (dict.key) {
+      case 'locations': addLoc.mutate(name, done); break
+      case 'service_categories': addCat.mutate(name, done); break
+      case 'worship_leaders': addLeader.mutate(name, done); break
+      case 'tags': addTag.mutate({ name, category_id: tagCatId }, done); break
+    }
   }
 
-  const handleDelete = async (id: string) => {
+  const handleDelete = (id: string) => {
+    setDeleteId(null)
     switch (dict.key) {
-      case 'locations': await delLoc.mutateAsync(id); break
-      case 'service_categories': await delCat.mutateAsync(id); break
-      case 'worship_leaders': await delLeader.mutateAsync(id); break
-      case 'tags': await delTag.mutateAsync(id); break
+      case 'locations': delLoc.mutate(id); break
+      case 'service_categories': delCat.mutate(id); break
+      case 'worship_leaders': delLeader.mutate(id); break
+      case 'tags': delTag.mutate(id); break
     }
   }
 
   const startEdit = (id: string, name: string) => {
+    setDeleteId(null)
     setEditId(id)
     setEditDraft(name)
     setEditError(null)
@@ -134,9 +186,7 @@ function DictEditorSheet({ dict, open, onClose }: { dict: DictConfig; open: bool
     const onError = (err: unknown) => {
       setEditId(id)
       setEditDraft(name)
-      setEditError((err as { code?: string } | null)?.code === '23505'
-        ? 'Taka nazwa już istnieje'
-        : 'Nie udało się zmienić nazwy')
+      setEditError(nameError(err, 'Nie udało się zmienić nazwy'))
     }
     switch (dict.key) {
       case 'locations': renLoc.mutate({ id, name }, { onError }); break
@@ -173,19 +223,23 @@ function DictEditorSheet({ dict, open, onClose }: { dict: DictConfig; open: bool
               className="field"
               placeholder={`Dodaj: ${dict.label.toLowerCase()}`}
               value={draft}
-              onChange={e => setDraft(e.target.value)}
+              onChange={e => { setDraft(e.target.value); setAddError(null) }}
               onKeyDown={e => { if (e.key === 'Enter') handleAdd() }}
             />
           </div>
           <button className="btn btn-primary" onClick={handleAdd} style={{ minWidth: 60 }}>Dodaj</button>
         </div>
       )}
+      {addError && <div role="alert" style={{ fontSize: 13, color: 'var(--danger)', margin: '-6px 0 14px' }}>{addError}</div>}
 
       <div className="card" style={{ overflow: 'hidden' }}>
         <div className="list-rows">
           {items.map(it => (
             <div key={it.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '11px 14px' }}>
-              {editId === it.id ? (
+              {deleteId === it.id ? (
+                <ConfirmDelete dictKey={dict.key} id={it.id} name={it.name}
+                  onCancel={() => setDeleteId(null)} onConfirm={() => handleDelete(it.id)} />
+              ) : editId === it.id ? (
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <input
@@ -230,7 +284,7 @@ function DictEditorSheet({ dict, open, onClose }: { dict: DictConfig; open: bool
                         <Pencil size={14} strokeWidth={1.8} />
                       </button>
                       <button className="mini-btn" aria-label={`Usuń: ${it.name}`}
-                        onClick={() => handleDelete(it.id)}>
+                        onClick={() => { cancelEdit(); setDeleteId(it.id) }}>
                         <X size={15} strokeWidth={1.7} />
                       </button>
                     </>

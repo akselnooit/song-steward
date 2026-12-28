@@ -1,11 +1,10 @@
 import { useMemo } from 'react'
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query'
+import { useQuery } from '@tanstack/react-query'
 import { db } from '../db'
 import { compareServices } from '../dates'
 import { qk } from './keys'
 import { useServices, useSungServiceSongs } from './services'
 import type { SongWithCollection, SongDetail } from '../types'
-import type { AddSongTagInput } from '../schemas'
 
 export interface SongForSearch extends SongWithCollection {
   tagIds: string[]
@@ -69,7 +68,7 @@ async function fetchAllSongTags() {
 
 export function useAllSongsForSearch() {
   return useQuery({
-    queryKey: ['songs-for-search'],
+    queryKey: qk.songsForSearch(),
     queryFn: async () => {
       const [songsRes, tagRows] = await Promise.all([
         db
@@ -131,59 +130,6 @@ export function useSongDetail(songId: string | null) {
       return data as unknown as SongDetail
     },
     staleTime: 1000 * 60 * 5,
-  })
-}
-
-export function useAddSongTag() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: async (input: AddSongTagInput) => {
-      const { error } = await db
-        .from('song_tags')
-        .insert({ song_id: input.song_id, tag_id: input.tag_id, source: 'user', pending_removal: false })
-      if (error) throw error
-    },
-    onSuccess: (_, { song_id }) => {
-      qc.invalidateQueries({ queryKey: qk.songDetail(song_id) })
-      qc.invalidateQueries({ queryKey: qk.pendingTags() })
-    },
-  })
-}
-
-export function useRemoveSongTag() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: async ({ song_id, tag_id, source }: { song_id: string; tag_id: string; source: string }) => {
-      if (source === 'user') {
-        const { error } = await db.from('song_tags').delete().eq('song_id', song_id).eq('tag_id', tag_id)
-        if (error) throw error
-      } else {
-        const { error } = await db.from('song_tags').update({ pending_removal: true }).eq('song_id', song_id).eq('tag_id', tag_id)
-        if (error) throw error
-      }
-    },
-    onSuccess: (_, { song_id }) => {
-      qc.invalidateQueries({ queryKey: qk.songDetail(song_id) })
-      qc.invalidateQueries({ queryKey: qk.pendingTags() })
-    },
-  })
-}
-
-export function useRestoreSongTag() {
-  const qc = useQueryClient()
-  return useMutation({
-    mutationFn: async ({ song_id, tag_id }: { song_id: string; tag_id: string }) => {
-      const { error } = await db
-        .from('song_tags')
-        .update({ pending_removal: false })
-        .eq('song_id', song_id)
-        .eq('tag_id', tag_id)
-      if (error) throw error
-    },
-    onSuccess: (_, { song_id }) => {
-      qc.invalidateQueries({ queryKey: qk.songDetail(song_id) })
-      qc.invalidateQueries({ queryKey: qk.pendingTags() })
-    },
   })
 }
 

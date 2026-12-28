@@ -162,7 +162,7 @@ song-steward/
 ├── server/                   # Serwer: sesje, klucze, Telegram, użytkownicy, migracje
 ├── db/migrations/            # Schemat i migracje SQL (patrz §3)
 ├── deploy/                   # Pliki serwera domowego (compose, kopie, aktualizacje)
-├── tests/                    # Testy serwera na prawdziwej bazie
+├── tests/                    # Testy serwera na prawdziwej bazie i szukania pieśni
 ├── moved/                    # Strona „nowy adres” dla GitHub Pages
 ├── supabase/                 # Stara baza, tylko do wglądu
 ├── scripts/
@@ -185,7 +185,9 @@ song-steward/
 - Dolny pasek zakładek: **Pulpit**, **Pieśni**, **Nabożeństwa**. Ekrany Live, Ustawienia i Moderacja są bez paska.
 - **Globalny filtr lokalizacji** (`localStorage['ss_location_id']`) — jedno źródło prawdy dla całej aplikacji, synchronizowane między kartami. Chip lokalizacji: bez filtra = ikona pinezki, z filtrem = chip z nazwą; tap → Ustawienia → Preferencje.
 - **SongOverlay** — globalny arkusz z podglądem pieśni, otwierany z każdej listy (nigdy osobna strona `/songs/:id`); patrz §5.6.
-- **SyncIndicator** — cienki pasek „zapisywanie" (po 400 ms trwania mutacji) i pigułka „Nie zapisano" przy błędzie.
+- **SyncIndicator** — cienki pasek „zapisywanie" (po 400 ms trwania zapisu) i komunikat, czego nie zapisano, z przyciskiem „Ponów". Zapisy pieśni i tagów widać na ekranie od razu; przy zerwanym połączeniu aplikacja sama próbuje jeszcze dwa razy.
+- **Szukanie** (`src/lib/search.ts`) — bez polskich znaków („zrodlo"), zbiór z numerem („km 12", „KM12", „nhv 3" = NDP), słowa w dowolnej kolejności. Dokładny numer i początek tytułu są pierwsze.
+- **Ekran awarii** (`ErrorScreen`) — po polsku, z przyciskiem „Otwórz ponownie".
 - **Tag pill** — tap = dołącz, przytrzymanie ~500 ms lub prawy przycisk = wyklucz; ruch >8 px anuluje.
 
 ### 5.1 Pulpit (`/`)
@@ -236,7 +238,7 @@ song-steward/
 ### 5.6 SongOverlay
 
 - Zdjęcie autora (tap = pełny ekran), zbiór, numer, tytuł, autor, tonacja.
-- Nawigacja ←/→ po liście, z której otwarto pieśń; zamknięcie: Esc, tło, przeciągnięcie w dół.
+- „Poprzednia” i „Następna” na pasku pod treścią, po liście, z której otwarto pieśń; zamknięcie: Esc, tło, przeciągnięcie w dół albo zmiana ekranu.
 - Karta nabożeństwa („Najbliższe nabożeństwo” / „Nabożeństwo”) z przyciskami „Zaplanuj” i „Zaśpiewana”; przy kilku nadchodzących — „Wybierz nabożeństwo”.
 - **„Edytuj tagi”**: dodanie tworzy tag `source = 'user'`; usunięcie tagu `user` kasuje go od razu; usunięcie tagu `confirmed`/`ai` tylko zgłasza `pending_removal` (przekreślony, do moderacji). Kategorie tylko do odczytu trzęsą się przy tapnięciu.
 - **„Otwórz w Song Treasures”** — link `https://songtreasures.app/songs/<zbiór>/<numer>`.
@@ -248,7 +250,7 @@ song-steward/
 **Zakładka „Zarządzanie”:**
 - Baner „Song Steward Premium” — makieta oferty (bez płatności), po kliknięciu podziękowanie i mini-gra „Echo melodii” (rekord w `ss-echo-best`).
 - Wejście do „Panelu moderacji” z licznikiem.
-- **„Słowniki danych”** — dodawanie, zmiana nazwy i usuwanie: lokalizacje, kategorie nabożeństw, prowadzący muzykę, tagi. Zbiory pieśni i kategorie tagów tylko do odczytu.
+- **„Słowniki danych”** — dodawanie, zmiana nazwy i usuwanie: lokalizacje, kategorie nabożeństw, prowadzący muzykę, tagi. Zbiory pieśni i kategorie tagów tylko do odczytu. Usunięcie zawsze pyta i mówi, ilu pieśni lub nabożeństw dotyczy; lokalizacji i kategorii w użyciu nie da się usunąć.
 - „Wyloguj się”.
 
 **Zakładka „Preferencje”:**

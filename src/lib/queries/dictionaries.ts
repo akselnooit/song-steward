@@ -121,6 +121,7 @@ function makeDictMutations(
     useDelete: () => {
       const invalidate = useInvalidate()
       return useMutation({
+        meta: { failed: 'Nie usunięto pozycji' },
         mutationFn: async (id: string) => {
           const { error } = await db.from(table).delete().eq('id', id)
           if (error) throw error
@@ -178,10 +179,14 @@ export function useRenameTag() {
 export function useDeleteTag() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { failed: 'Nie usunięto tagu' },
     mutationFn: async (id: string) => {
       const { error } = await db.from('tags').delete().eq('id', id)
       if (error) throw error
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.tags() }),
+    // Razem z tagiem znikają jego przypisania, więc pieśni i filtry też są nieaktualne.
+    onSuccess: () => {
+      for (const queryKey of [qk.tags(), ['song'], qk.pendingTags(), qk.songsForSearch()]) qc.invalidateQueries({ queryKey })
+    },
   })
 }

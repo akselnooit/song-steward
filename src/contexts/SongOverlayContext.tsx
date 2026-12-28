@@ -1,4 +1,5 @@
-import { createContext, useContext, useState, useCallback, useMemo, useRef } from 'react'
+import { createContext, useContext, useEffect, useState, useCallback, useMemo, useRef } from 'react'
+import { useLocation } from 'react-router-dom'
 
 interface SongOverlayContextValue {
   songId: string | null
@@ -38,6 +39,10 @@ export function SongOverlayProvider({ children }: { children: React.ReactNode })
   }, [])
 
   const closeSong = useCallback(() => setSongId(null), [])
+
+  // Podgląd należy do ekranu, z którego go otwarto. Bez tego po cofnięciu zostawał nad innym.
+  const { pathname } = useLocation()
+  useEffect(closeSong, [pathname, closeSong])
 
   const goPrev = useCallback(() => {
     setSongId(cur => {

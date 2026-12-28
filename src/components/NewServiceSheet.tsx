@@ -64,18 +64,16 @@ export function NewServiceSheet({ open, onClose, defaultLeaderId }: NewServiceSh
 
   const canCreate = !!(date && time && locationId && categoryId && !duplicate)
 
-  const handleCreate = async () => {
+  const handleCreate = () => {
     if (!canCreate || !time) return
-    const id = await createService.mutateAsync({
+    createService.mutate({
       date,
       start_time: time,
       location_id: locationId,
       category_id: categoryId,
       worship_leader_id: leaderId || null,
       notes: null,
-    } as CreateServiceInput)
-    onClose()
-    navigate(`/live/${id}`)
+    } as CreateServiceInput, { onSuccess: id => { onClose(); navigate(`/live/${id}`) } })
   }
 
   return (

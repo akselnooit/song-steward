@@ -6,6 +6,7 @@ import { useAllSongsForSearch, useSongStats } from '../lib/queries/songs'
 import { useCollections, useTags, useTagCategories, useTodayServiceSongIds, useLocations } from '../lib/queries'
 import { useSongOverlay } from '../contexts/SongOverlayContext'
 import { useLocationFilter } from '../hooks/useLocationFilter'
+import { filterSongs, fold } from '../lib/search'
 import { collectionClass, compareSongs } from '../lib/utils'
 import { agoLabelPL } from '../lib/dates'
 import type { SongStat } from '../lib/queries/songs'
@@ -143,6 +144,16 @@ export function Songs() {
     localStorage.setItem(LS_SORT, sort)
   }, [sort])
 
+  // Zapamiętany filtr może wskazywać tag, który ktoś w międzyczasie usunął. Taki
+  // filtr nie pasowałby do żadnej pieśni, a na pigułce byłby sam identyfikator.
+  useEffect(() => {
+    if (allTags.length === 0) return
+    const known = new Set(allTags.map(t => t.id))
+    const prune = (ids: Set<string>) => [...ids].every(id => known.has(id)) ? ids : new Set([...ids].filter(id => known.has(id)))
+    setInc(prune)
+    setExc(prune)
+  }, [allTags])
+
   const toggleCol = (id: string) =>
     setSelColIds(prev => {
       const next = new Set(prev)
@@ -173,8 +184,8 @@ export function Songs() {
    * pola albo szukanie po tytule), zostaje: to dwa niezależne zawężenia.
    */
   const pickSuggestion = (id: string, name: string, mode: 'inc' | 'exc') => {
-    const nq = q.trim().toLowerCase()
-    if (nq && name.toLowerCase().includes(nq)) setQ('')
+    const nq = fold(q.trim())
+    if (nq && fold(name).includes(nq)) setQ('')
     if (mode === 'inc') toggleInc(id)
     else toggleExc(id)
   }
@@ -199,15 +210,7 @@ export function Songs() {
   }, [colFiltered, inc, exc])
 
   // Wynik filtrowania (+ szukanie tekstem), jeszcze bez porządku wyświetlania.
-  const filtered = useMemo(() => {
-    const n = q.trim().toLowerCase()
-    if (!n) return tagFiltered
-    return tagFiltered.filter(s =>
-      s.title.toLowerCase().includes(n) ||
-      (s.author ?? '').toLowerCase().includes(n) ||
-      String(s.number).includes(n)
-    )
-  }, [tagFiltered, q])
+  const filtered = useMemo(() => filterSongs(tagFiltered, q), [tagFiltered, q])
 
   // Porządek wyświetlania. Domyślnie numer rosnąco (przy remisie wg kolekcji:
   // DP, KM, potem inne). W trybach statystycznych ten sam porządek jest
@@ -267,7 +270,7 @@ export function Songs() {
    * asynchronicznie ani odciążać.
    */
   const suggestions = useMemo(() => {
-    const nq = q.trim().toLowerCase()
+    const nq = fold(q.trim())
     const base = nq ? tagFiltered : filtered
     if (!nq && base.length < 3) return []
     const counts = new Map<string, number>()
@@ -278,7 +281,7 @@ export function Songs() {
     return [...counts.entries()]
       .filter(([id, c]) =>
         !inc.has(id) && !exc.has(id) &&
-        (nq ? tagName(id).toLowerCase().includes(nq) : c > 1 && c < total))
+        (nq ? fold(tagName(id)).includes(nq) : c > 1 && c < total))
       .sort((a, b) => b[1] - a[1])
       .slice(0, MAX_SUGGESTIONS)
       .map(([id, c]) => ({ id, count: c, name: tagName(id) }))

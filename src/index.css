@@ -209,6 +209,7 @@ html, body, #root {
 .btn-primary { background: var(--accent); color: var(--accent-contrast); }
 .btn-primary:active { background: var(--accent-press); }
 .btn-ghost { background: var(--surface-2); color: var(--text); border-color: var(--border); }
+.btn-danger { background: var(--danger); color: var(--bg); }
 /* Song Treasures — kolor marki #CAA970 (złoto). Tint + złota ramka, tekst czytelny w obu motywach. */
 .btn-treasures { background: rgba(202, 169, 112, 0.12); color: var(--text); border-color: rgba(202, 169, 112, 0.55); }
 .btn-treasures:active { background: rgba(202, 169, 112, 0.20); }
@@ -346,8 +347,12 @@ input[type="date"].field { -webkit-appearance: none; appearance: none; }
   background-image: repeating-linear-gradient(45deg, var(--surface-2) 0 7px, var(--bg-2) 7px 14px);
 }
 
-.sheet-nav { position: absolute; top: 50%; transform: translateY(-50%); display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: color-mix(in oklch, var(--surface) 80%, transparent); backdrop-filter: blur(10px) saturate(140%); -webkit-backdrop-filter: blur(10px) saturate(140%); border: 1px solid var(--border); color: var(--text); cursor: pointer; z-index: 10; box-shadow: var(--shadow-pop); padding: 0; }
-.sheet-nav:active { transform: translateY(-50%) scale(0.92); }
+.sheet-nav {
+  flex-shrink: 0; display: flex; gap: 10px;
+  padding: 10px 20px calc(10px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--border);
+}
+.sheet-nav .btn { flex: 1; }
 
 /* ---------- service screen ---------- */
 .svc-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
@@ -599,15 +604,22 @@ input[type="date"].field { -webkit-appearance: none; appearance: none; }
 /* Nieudany zapis to jedyna informacja, że dane NIE trafiły na serwer — musi zostać
    widoczna, ale na dole, przy toastach, żeby nie wracać w okolice nagłówka. */
 .sync-error {
-  position: fixed; left: 50%; transform: translateX(-50%);
+  position: fixed; left: 12px; right: 12px; margin: 0 auto; width: max-content;
   bottom: calc(90px + env(safe-area-inset-bottom)); z-index: 200;
-  display: inline-flex; align-items: center; gap: 7px;
-  padding: 9px 16px; border-radius: var(--r-pill); font-size: 13px; font-weight: 600;
-  font-family: var(--font-body); white-space: nowrap; cursor: pointer;
+  display: inline-flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px);
+  padding: 4px 4px 4px 16px; border-radius: var(--r-pill); font-size: 14px; font-weight: 600;
+  font-family: var(--font-body);
   background: var(--danger-soft); color: var(--danger); border: 1px solid var(--danger-bd);
   box-shadow: var(--shadow-pop);
   animation: fin .2s ease;
 }
+.sync-error > svg { flex-shrink: 0; }
+.sync-error button {
+  min-height: 48px; border: none; border-radius: var(--r-pill); cursor: pointer;
+  background: none; color: inherit; font: inherit;
+}
+.sync-error .sync-retry { background: var(--danger); color: var(--bg); padding: 0 18px; }
+.sync-error .sync-close { width: 48px; display: grid; place-items: center; flex-shrink: 0; }
 
 @media (prefers-reduced-motion: reduce) {
   .sync-bar::after { animation: none; background: var(--accent); opacity: 0.6; }

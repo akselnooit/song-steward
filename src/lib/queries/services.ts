@@ -3,20 +3,61 @@ import { db } from '../db'
 import { useLocationFilter } from '../../hooks/useLocationFilter'
 import { todayStr } from '../dates'
 import { qk } from './keys'
-import type { ServiceWithRefs, ServiceSongWithSong, TopSungRow } from '../types'
-import type { CreateServiceInput, UpdateServiceInput, AddServiceSongInput, UpdateServiceSongInput, MarkSongSungInput } from '../schemas'
+import { quietRetry } from './writes'
+import type { ServiceWithRefs, ServiceSongWithSong, SongWithCollection, TopSungRow } from '../types'
+import type { CreateServiceInput, UpdateServiceInput, AddServiceSongInput, MarkSongSungInput } from '../schemas'
 import type { Location, ServiceCategory, WorshipLeader } from '../types'
 
 // Każda zmiana w `service_songs` dotyka tych samych czterech miejsc. `song-history`
 // jest tu kluczowe — bez niego „Historia śpiewania" w SongOverlay wisiała nieaktualna
 // do 5 minut (staleTime useSongHistory) po dodaniu pieśni do zaśpiewanych.
-function invalidateServiceSongQueries(qc: QueryClient, serviceId: string) {
-  qc.invalidateQueries({ queryKey: qk.serviceSongs(serviceId) })
+function invalidateServiceSongQueries(qc: QueryClient) {
+  qc.invalidateQueries({ queryKey: ['service-songs'] })
   qc.invalidateQueries({ queryKey: ['service-song-counts'] })
   qc.invalidateQueries({ queryKey: ['today-service-songs'] })
   qc.invalidateQueries({ queryKey: ['song-history'] })
   qc.invalidateQueries({ queryKey: qk.sungServiceSongs() })
   qc.invalidateQueries({ queryKey: ['top-sung'] })
+}
+
+/**
+ * Wspólne zasady zapisów na liście pieśni nabożeństwa.
+ *
+ * Na scenie stuka się szybko, więc zmiana jest na ekranie od razu, a zapisy idą
+ * jeden po drugim (`scope`): „zaśpiewana" nie wyprzedzi dodania tej samej pieśni.
+ * Dane z serwera pobieramy dopiero po ostatnim z serii, bo wcześniejsza odpowiedź
+ * cofnęłaby na ekranie to, co jeszcze czeka na wysłanie. Z tego samego powodu
+ * nieudany zapis cofa tylko swoją zmianę, a nie całą listę.
+ */
+const SERVICE_SONG_WRITES = ['service-songs-write'] as const
+const serviceSongWrite = { mutationKey: SERVICE_SONG_WRITES, scope: { id: 'service-songs' }, ...quietRetry }
+
+function refreshAfterLastWrite(qc: QueryClient) {
+  if (qc.isMutating({ mutationKey: SERVICE_SONG_WRITES }) === 1) invalidateServiceSongQueries(qc)
+}
+
+async function changeServiceSongs(qc: QueryClient, serviceId: string, change: (rows: ServiceSongWithSong[]) => ServiceSongWithSong[]) {
+  await qc.cancelQueries({ queryKey: qk.serviceSongs(serviceId) })
+  const before = qc.getQueryData<ServiceSongWithSong[]>(qk.serviceSongs(serviceId)) ?? []
+  qc.setQueryData<ServiceSongWithSong[]>(qk.serviceSongs(serviceId), old => old && change(old))
+  return before
+}
+
+function undoServiceSongs(qc: QueryClient, serviceId: string, change: (rows: ServiceSongWithSong[]) => ServiceSongWithSong[]) {
+  qc.setQueryData<ServiceSongWithSong[]>(qk.serviceSongs(serviceId), old => old && change(old))
+}
+
+/** Gotowy wiersz do pokazania przed odpowiedzią serwera. Pieśń bierzemy z tego, co aplikacja już ma. */
+function newRow(qc: QueryClient, row: { id: string; service_id: string; song_id: string; status: 'planned' | 'sung'; song_order: number | null }): ServiceSongWithSong[] {
+  const song = qc.getQueryData<SongWithCollection[]>(qk.songsForSearch())?.find(s => s.id === row.song_id)
+    ?? qc.getQueryData<SongWithCollection>(qk.songDetail(row.song_id))
+  return song ? [{ ...row, added_at: new Date().toISOString(), song }] : []
+}
+
+/** Identyfikator nadaje telefon, więc powtórzona próba trafia na własny wiersz zamiast dodać drugi. */
+async function insertServiceSong(row: { id: string; service_id: string; song_id: string; status: 'planned' | 'sung'; song_order: number | null }) {
+  const { error } = await db.from('service_songs').insert(row)
+  if (error && error.code !== '23505') throw error
 }
 
 // Wszystkie ZAŚPIEWANE wpisy (tylko `song_id` + `service_id`) — surowiec dla
@@ -90,6 +131,7 @@ export function useService(serviceId: string | null) {
 export function useUpdateService() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { failed: 'Nie zapisano zmian w nabożeństwie' },
     mutationFn: async ({ id, ...patch }: UpdateServiceInput) => {
       const { error } = await db.from('services').update(patch).eq('id', id)
       if (error) throw error
@@ -123,11 +165,22 @@ export function useUpdateService() {
 export function useDeleteService() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { failed: 'Nie usunięto nabożeństwa' },
     mutationFn: async (id: string) => {
       const { error } = await db.from('services').delete().eq('id', id)
       if (error) throw error
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: qk.servicesAll() }),
+    onMutate: async (id) => {
+      await qc.cancelQueries({ queryKey: qk.servicesAll() })
+      const before = qc.getQueriesData<ServiceWithRefs[]>({ queryKey: qk.servicesAll() })
+      qc.setQueriesData<ServiceWithRefs[]>({ queryKey: qk.servicesAll() }, old => old?.filter(s => s.id !== id))
+      return { before }
+    },
+    onError: (_err, _id, ctx) => ctx?.before.forEach(([key, data]) => qc.setQueryData(key, data)),
+    onSettled: () => {
+      qc.invalidateQueries({ queryKey: qk.servicesAll() })
+      invalidateServiceSongQueries(qc)   // jego pieśni znikają też z historii i statystyk
+    },
   })
 }
 
@@ -209,6 +262,7 @@ export function useTodayServiceSongIds() {
 export function useCreateService() {
   const qc = useQueryClient()
   return useMutation({
+    meta: { failed: 'Nie utworzono nabożeństwa' },
     mutationFn: async (input: CreateServiceInput) => {
       const { data, error } = await db.from('services').insert(input).select('id').single()
       if (error) throw error
@@ -221,17 +275,14 @@ export function useCreateService() {
 export function useAddServiceSong() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async (input: AddServiceSongInput) => {
-      const { data, error } = await db.from('service_songs').insert(input).select('id').single()
-      if (error) throw error
-      return data.id as string
+    ...serviceSongWrite,
+    meta: { failed: 'Nie dodano pieśni', retry: true },
+    mutationFn: insertServiceSong,
+    onMutate: async (input: AddServiceSongInput) => {
+      await changeServiceSongs(qc, input.service_id, rows => [...rows, ...newRow(qc, input)])
     },
-    onMutate: async (input) => {
-      await qc.cancelQueries({ queryKey: qk.serviceSongs(input.service_id) })
-    },
-    onSuccess: (_, { service_id }) => {
-      invalidateServiceSongQueries(qc, service_id)
-    },
+    onError: (_err, { service_id, id }) => undoServiceSongs(qc, service_id, rows => rows.filter(r => r.id !== id)),
+    onSettled: () => refreshAfterLastWrite(qc),
   })
 }
 
@@ -243,89 +294,65 @@ export function useAddServiceSong() {
 export function useMarkSongSung() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async ({ service_id, song_id, planned_id, song_order }: MarkSongSungInput) => {
-      if (planned_id) {
-        const { error } = await db
-          .from('service_songs')
-          .update({ status: 'sung', song_order })
-          .eq('id', planned_id)
-        if (error) throw error
-        return planned_id
-      }
-      const { data, error } = await db
-        .from('service_songs')
-        .insert({ service_id, song_id, status: 'sung', song_order })
-        .select('id')
-        .single()
+    ...serviceSongWrite,
+    meta: { failed: 'Nie zapisano zaśpiewanej pieśni', retry: true },
+    mutationFn: async ({ id, service_id, song_id, planned_id, song_order }: MarkSongSungInput) => {
+      if (!planned_id) return insertServiceSong({ id, service_id, song_id, status: 'sung', song_order })
+      const { error } = await db.from('service_songs').update({ status: 'sung', song_order }).eq('id', planned_id)
       if (error) throw error
-      return data.id as string
     },
-    // Optymistycznie tylko awans — mamy w cache'u gotowy wiersz ze złączoną pieśnią.
-    // Świeże wstawienie dociąga się przez inwalidację (jak w useAddServiceSong).
-    onMutate: async ({ service_id, planned_id, song_order }) => {
-      await qc.cancelQueries({ queryKey: qk.serviceSongs(service_id) })
-      const prev = qc.getQueryData<ServiceSongWithSong[]>(qk.serviceSongs(service_id))
-      if (planned_id) {
-        qc.setQueryData<ServiceSongWithSong[]>(qk.serviceSongs(service_id), old =>
-          old?.map(ss => ss.id === planned_id ? { ...ss, status: 'sung' as const, song_order } : ss) ?? []
-        )
-      }
-      return { prev }
+    onMutate: async ({ id, service_id, song_id, planned_id, song_order }) => {
+      const before = await changeServiceSongs(qc, service_id, rows => planned_id
+        ? rows.map(r => r.id === planned_id ? { ...r, status: 'sung' as const, song_order } : r)
+        : [...rows, ...newRow(qc, { id, service_id, song_id, status: 'sung', song_order })])
+      return { planned: before.find(r => r.id === planned_id) }
     },
-    onError: (_err, { service_id }, ctx) => {
-      if (ctx?.prev) qc.setQueryData(qk.serviceSongs(service_id), ctx.prev)
-    },
-    onSettled: (_, __, { service_id }) => {
-      invalidateServiceSongQueries(qc, service_id)
-    },
+    onError: (_err, { id, service_id, planned_id }, ctx) => undoServiceSongs(qc, service_id, rows => planned_id
+      ? rows.map(r => r.id === planned_id ? ctx?.planned ?? r : r)
+      : rows.filter(r => r.id !== id)),
+    onSettled: () => refreshAfterLastWrite(qc),
   })
 }
 
-export function useUpdateServiceSong() {
+/** Nowa kolejność po przeciągnięciu: jedna zmiana, nawet gdy przesunęło się kilka pieśni. */
+export function useReorderServiceSongs() {
   const qc = useQueryClient()
+  const apply = (order: Map<string, number | null>) => (rows: ServiceSongWithSong[]) =>
+    rows.map(r => order.has(r.id) ? { ...r, song_order: order.get(r.id)! } : r)
   return useMutation({
-    mutationFn: async ({ id, ...patch }: UpdateServiceSongInput & { service_id: string }) => {
-      const { error } = await db.from('service_songs').update(patch).eq('id', id)
-      if (error) throw error
+    ...serviceSongWrite,
+    meta: { failed: 'Nie zapisano kolejności', retry: true },
+    mutationFn: async ({ order }: { service_id: string; order: { id: string; song_order: number }[] }) => {
+      const answers = await Promise.all(order.map(o =>
+        db.from('service_songs').update({ song_order: o.song_order }).eq('id', o.id)))
+      const failed = answers.find(a => a.error)
+      if (failed?.error) throw failed.error
     },
-    onMutate: async ({ service_id, id, ...patch }) => {
-      await qc.cancelQueries({ queryKey: qk.serviceSongs(service_id) })
-      const prev = qc.getQueryData<ServiceSongWithSong[]>(qk.serviceSongs(service_id))
-      qc.setQueryData<ServiceSongWithSong[]>(qk.serviceSongs(service_id), old =>
-        old?.map(ss => ss.id === id ? { ...ss, ...patch } : ss) ?? []
-      )
-      return { prev }
+    onMutate: async ({ service_id, order }) => {
+      const before = await changeServiceSongs(qc, service_id, apply(new Map(order.map(o => [o.id, o.song_order]))))
+      return { before: new Map(before.map(r => [r.id, r.song_order])) }
     },
-    onError: (_err, { service_id }, ctx) => {
-      if (ctx?.prev) qc.setQueryData(qk.serviceSongs(service_id), ctx.prev)
-    },
-    onSettled: (_, __, { service_id }) => {
-      invalidateServiceSongQueries(qc, service_id)
-    },
+    onError: (_err, { service_id, order }, ctx) => undoServiceSongs(qc, service_id,
+      apply(new Map(order.map(o => [o.id, ctx?.before.get(o.id) ?? null])))),
+    onSettled: () => refreshAfterLastWrite(qc),
   })
 }
 
 export function useRemoveServiceSong() {
   const qc = useQueryClient()
   return useMutation({
+    ...serviceSongWrite,
+    meta: { failed: 'Nie usunięto pieśni z listy', retry: true },
     mutationFn: async ({ id }: { id: string; service_id: string }) => {
       const { error } = await db.from('service_songs').delete().eq('id', id)
       if (error) throw error
     },
     onMutate: async ({ id, service_id }) => {
-      await qc.cancelQueries({ queryKey: qk.serviceSongs(service_id) })
-      const prev = qc.getQueryData<ServiceSongWithSong[]>(qk.serviceSongs(service_id))
-      qc.setQueryData<ServiceSongWithSong[]>(qk.serviceSongs(service_id), old =>
-        old?.filter(ss => ss.id !== id) ?? []
-      )
-      return { prev }
+      const before = await changeServiceSongs(qc, service_id, rows => rows.filter(r => r.id !== id))
+      return { removed: before.filter(r => r.id === id) }
     },
-    onError: (_err, { service_id }, ctx) => {
-      if (ctx?.prev) qc.setQueryData(qk.serviceSongs(service_id), ctx.prev)
-    },
-    onSettled: (_, __, { service_id }) => {
-      invalidateServiceSongQueries(qc, service_id)
-    },
+    onError: (_err, { service_id }, ctx) => undoServiceSongs(qc, service_id, rows => [...rows, ...(ctx?.removed ?? [])]),
+    onSettled: () => refreshAfterLastWrite(qc),
   })
 }
 

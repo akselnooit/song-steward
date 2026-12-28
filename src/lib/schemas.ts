@@ -15,6 +15,7 @@ export const CreateServiceSchema = z.object({
 })
 
 export const AddServiceSongSchema = z.object({
+  id: z.string().uuid(),
   service_id: z.string().uuid(),
   song_id: z.string().uuid(),
   status: z.enum(['planned', 'sung']),
@@ -22,18 +23,13 @@ export const AddServiceSongSchema = z.object({
 })
 
 // Oznaczenie pieśni jako zaśpiewanej w danym nabożeństwie. `planned_id` = wiersz
-// zaplanowany, który ma zostać skonsumowany (awans planned→sung); null → nowy wiersz.
+// zaplanowany, który ma zostać skonsumowany (awans planned→sung); null → nowy wiersz o podanym `id`.
 export const MarkSongSungSchema = z.object({
+  id: z.string().uuid(),
   service_id: z.string().uuid(),
   song_id: z.string().uuid(),
   planned_id: z.string().uuid().nullable(),
   song_order: z.number().int(),
-})
-
-export const UpdateServiceSongSchema = z.object({
-  id: z.string().uuid(),
-  status: z.enum(['planned', 'sung']).optional(),
-  song_order: z.number().int().nullable().optional(),
 })
 
 export const UpdateServiceSchema = z.object({
@@ -45,14 +41,7 @@ export const UpdateServiceSchema = z.object({
   worship_leader_id: z.string().uuid().nullable(),
 })
 
-export const AddSongTagSchema = z.object({
-  song_id: z.string().uuid(),
-  tag_id: z.string().uuid(),
-})
-
 export type CreateServiceInput = z.infer<typeof CreateServiceSchema>
 export type UpdateServiceInput = z.infer<typeof UpdateServiceSchema>
 export type AddServiceSongInput = z.infer<typeof AddServiceSongSchema>
 export type MarkSongSungInput = z.infer<typeof MarkSongSungSchema>
-export type UpdateServiceSongInput = z.infer<typeof UpdateServiceSongSchema>
-export type AddSongTagInput = z.infer<typeof AddSongTagSchema>

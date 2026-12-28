@@ -15,11 +15,12 @@ import { useNotesAutosave } from '../hooks/useNotesAutosave'
 import { useSongOverlay } from '../contexts/SongOverlayContext'
 import {
   useService, useServiceSongs,
-  useAddServiceSong, useMarkSongSung, useUpdateServiceSong, useRemoveServiceSong,
+  useAddServiceSong, useMarkSongSung, useReorderServiceSongs, useRemoveServiceSong,
   useUpdateService, useLocations, useServiceCategories, useWorshipLeaders, useServices,
 } from '../lib/queries'
 import { useAllSongsForSearch } from '../lib/queries/songs'
 import type { ServiceSongWithSong, ServiceWithRefs } from '../lib/types'
+import { rankSongs } from '../lib/search'
 import { collectionClass, compareSongs } from '../lib/utils'
 import { inHorizontalScroller, isEditableTarget } from '../lib/gestures'
 import { formatDateWithYearPL, formatTimePL, timeKey, todayStr } from '../lib/dates'
@@ -62,17 +63,16 @@ function EditServiceSheet({ service, open, onClose }: {
 
   const canSave = !!(date && time && locationId && categoryId && !duplicate)
 
-  const handleSave = async () => {
+  const handleSave = () => {
     if (!canSave || !time) return
-    await updateService.mutateAsync({
+    updateService.mutate({
       id: service.id,
       date,
       start_time: time,
       location_id: locationId,
       category_id: categoryId,
       worship_leader_id: leaderId || null,
-    })
-    onClose()
+    }, { onSuccess: onClose })
   }
 
   return (
@@ -200,7 +200,7 @@ export function Live() {
 
   const addServiceSong = useAddServiceSong()
   const markSongSung = useMarkSongSung()
-  const updateServiceSong = useUpdateServiceSong()
+  const reorderServiceSongs = useReorderServiceSongs()
   const removeServiceSong = useRemoveServiceSong()
 
   const [searchQ, setSearchQ] = useState('')
@@ -241,17 +241,9 @@ export function Live() {
   )
   const sungReversed = useMemo(() => [...sung].reverse(), [sung])
 
-  const searchResults = useMemo(() => {
-    if (!searchQ.trim()) return []
-    const q = searchQ.toLowerCase()
-    return allSongs.filter(s =>
-      s.title.toLowerCase().includes(q) ||
-      String(s.number).includes(q) ||
-      (s.author ?? '').toLowerCase().includes(q)
-    ).sort((a, b) =>
-      compareSongs({ number: a.number, short: a.collection.short_name }, { number: b.number, short: b.collection.short_name })
-    ).slice(0, 4)
-  }, [allSongs, searchQ])
+  const searchResults = useMemo(() => rankSongs(allSongs, searchQ, (a, b) =>
+    compareSongs({ number: a.number, short: a.collection.short_name }, { number: b.number, short: b.collection.short_name }),
+  ).slice(0, 4), [allSongs, searchQ])
 
   // Najwyższy song_order wśród zaśpiewanych + 1 — nowo zaśpiewana zawsze na szczycie.
   // Oparte o max istniejącego porządku (nie o liczbę wierszy — to psuło się przy
@@ -259,9 +251,10 @@ export function Live() {
   const nextSungOrder = () => sung.reduce((m, ss) => Math.max(m, ss.song_order ?? -1), -1) + 1
   const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
-  const doAddPlanned = async (songId: string) => {
+  const doAddPlanned = (songId: string) => {
     const maxPlannedOrder = planned.reduce((m, ss) => Math.max(m, ss.song_order ?? 0), -1)
-    await addServiceSong.mutateAsync({
+    addServiceSong.mutate({
+      id: crypto.randomUUID(),
       service_id: serviceId!,
       song_id: songId,
       status: 'planned',
@@ -274,9 +267,10 @@ export function Live() {
   // Jedna ścieżka dla „zaśpiewana", niezależnie czy klik przyszedł z wyszukiwania,
   // czy z zielonego „✓" przy zaplanowanej: jeśli pieśń ma wpis zaplanowany, ten wiersz
   // zostaje awansowany (plan skonsumowany), zamiast wstawiać drugi wiersz.
-  const doMarkSung = async (songId: string, plannedId: string | null) => {
+  const doMarkSung = (songId: string, plannedId: string | null) => {
     setJustSungId(songId)
-    await markSongSung.mutateAsync({
+    markSongSung.mutate({
+      id: crypto.randomUUID(),
       service_id: serviceId!,
       song_id: songId,
       planned_id: plannedId,
@@ -289,7 +283,7 @@ export function Live() {
 
   const plannedIdFor = (songId: string) => planned.find(ss => ss.song.id === songId)?.id ?? null
 
-  const handleAddSong = async (songId: string, status: 'planned' | 'sung') => {
+  const handleAddSong = (songId: string, status: 'planned' | 'sung') => {
     if (status === 'planned') {
       if (planned.some(ss => ss.song.id === songId)) {
         setShakePlannedId(songId)
@@ -297,27 +291,25 @@ export function Live() {
         showToast('Ta pieśń jest już zaplanowana')
         return
       }
-      await doAddPlanned(songId)
+      doAddPlanned(songId)
     } else {
       if (sung.some(ss => ss.song.id === songId)) {
         setPendingSung({ kind: 'add', songId })
         return
       }
-      await doMarkSung(songId, plannedIdFor(songId))
+      doMarkSung(songId, plannedIdFor(songId))
     }
   }
 
-  const doPromote = async (ss: ServiceSongWithSong) => {
-    await doMarkSung(ss.song.id, ss.id)
-  }
+  const doPromote = (ss: ServiceSongWithSong) => doMarkSung(ss.song.id, ss.id)
 
-  const handlePromote = async (ss: ServiceSongWithSong) => {
+  const handlePromote = (ss: ServiceSongWithSong) => {
     if (sung.some(s => s.song.id === ss.song.id)) {
       setPendingSung({ kind: 'promote', ss })
       return
     }
     if (leavingId) return // jeden awans na raz
-    if (reduceMotion()) { await doPromote(ss); return }
+    if (reduceMotion()) { doPromote(ss); return }
     // Wiersz „odlatuje" z zaplanowanych, po czym trafia do zaśpiewanych z animacją „drop-in".
     setLeavingId(ss.id)
     setTimeout(() => { setLeavingId(null); doPromote(ss) }, 260)
@@ -386,17 +378,17 @@ export function Live() {
     useSensor(TouchSensor, { activationConstraint: { delay: 400, tolerance: 8 } }),
   )
 
+  const saveOrder = (songs: ServiceSongWithSong[]) => {
+    const order = songs.map((ss, i) => ({ id: ss.id, song_order: i })).filter((o, i) => songs[i].song_order !== o.song_order)
+    if (order.length > 0) reorderServiceSongs.mutate({ service_id: serviceId!, order })
+  }
+
   const handleDragEnd = (event: DragEndEvent) => {
     const { active, over } = event
     if (!over || active.id === over.id) return
     const oldIdx = planned.findIndex(ss => ss.id === active.id)
     const newIdx = planned.findIndex(ss => ss.id === over.id)
-    const reordered = arrayMove(planned, oldIdx, newIdx)
-    reordered.forEach((ss, i) => {
-      if (ss.song_order !== i) {
-        updateServiceSong.mutate({ id: ss.id, service_id: serviceId!, song_order: i })
-      }
-    })
+    saveOrder(arrayMove(planned, oldIdx, newIdx))
   }
 
   const handleSungDragEnd = (event: DragEndEvent) => {
@@ -404,14 +396,8 @@ export function Live() {
     if (!over || active.id === over.id) return
     const oldIdx = sungReversed.findIndex(ss => ss.id === active.id)
     const newIdx = sungReversed.findIndex(ss => ss.id === over.id)
-    const reordered = arrayMove(sungReversed, oldIdx, newIdx)
-    // Visual bottom (highest index in reversed array) = song_order 0 = rank 1
-    reordered.forEach((ss, i) => {
-      const newOrder = reordered.length - 1 - i
-      if (ss.song_order !== newOrder) {
-        updateServiceSong.mutate({ id: ss.id, service_id: serviceId!, song_order: newOrder })
-      }
-    })
+    // Najnowsza jest na górze, a kolejność w bazie liczy się od pierwszej zaśpiewanej.
+    saveOrder(arrayMove(sungReversed, oldIdx, newIdx).reverse())
   }
 
   const today = todayStr()
@@ -602,11 +588,11 @@ export function Live() {
           <button className="btn btn-ghost btn-block" onClick={() => setPendingSung(null)}>
             Anuluj
           </button>
-          <button className="btn btn-primary btn-block" onClick={async () => {
+          <button className="btn btn-primary btn-block" onClick={() => {
             const p = pendingSung
             setPendingSung(null)
-            if (p?.kind === 'add') await doMarkSung(p.songId, plannedIdFor(p.songId))
-            else if (p?.kind === 'promote') await doPromote(p.ss)
+            if (p?.kind === 'add') doMarkSung(p.songId, plannedIdFor(p.songId))
+            else if (p?.kind === 'promote') doPromote(p.ss)
           }}>
             Dodaj mimo to
           </button>

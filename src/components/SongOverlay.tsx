@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom'
 import { ChevronLeft, Tag, Pencil, History, Bookmark, Check, Calendar, ChevronRight, ChevronDown, User, Undo2, X } from 'lucide-react'
 import { TagPill, CatBlock, Sheet } from './ui'
 import { useSongOverlay } from '../contexts/SongOverlayContext'
-import { useSongDetail, useSongHistory, useAddSongTag, useRemoveSongTag, useRestoreSongTag } from '../lib/queries'
+import { useSongDetail, useSongHistory, useAddSongTag, useRemoveSongTag, useRestoreTag } from '../lib/queries'
 import { useTagCategories, useTags, useService, useServices, useAddServiceSong, useMarkSongSung, useServiceSongs, useTodayServiceSongIds } from '../lib/queries'
 import { useLocationFilter } from '../hooks/useLocationFilter'
 import { useWakeLock } from '../hooks/useWakeLock'
@@ -35,7 +35,7 @@ export function SongOverlay() {
   const addSongTag = useAddSongTag()
   useWakeLock(!!songId)
   const removeSongTag = useRemoveSongTag()
-  const restoreSongTag = useRestoreSongTag()
+  const restoreSongTag = useRestoreTag()
   const addServiceSong = useAddServiceSong()
   const markSongSung = useMarkSongSung()
   const todaySongs = useTodayServiceSongIds()
@@ -88,8 +88,8 @@ export function SongOverlay() {
     return () => document.removeEventListener('keydown', onKey)
   }, [songId, closeSong, goPrev, goNext])
 
-  // Only vertical pull-down-to-close (horizontal song navigation is done with the
-  // on-screen prev/next buttons — see .sheet-nav). Swipe left/right was removed.
+  // Gest tylko w pionie (ściągnięcie zamyka). Między pieśniami przechodzi się
+  // przyciskami w `.sheet-nav` na dole, przesuwania w bok celowo nie ma.
   useEffect(() => {
     const sheet = sheetRef.current
     if (!sheet || !songId) return
@@ -168,7 +168,12 @@ export function SongOverlay() {
 
   const doPlan = () => {
     if (!selectedService) return
-    addServiceSong.mutate({ service_id: selectedService.id, song_id: song.id, status: 'planned', song_order: null })
+    const lastOrder = selectedServiceSongs.reduce(
+      (m, ss) => ss.status === 'planned' ? Math.max(m, ss.song_order ?? -1) : m, -1,
+    )
+    addServiceSong.mutate({
+      id: crypto.randomUUID(), service_id: selectedService.id, song_id: song.id, status: 'planned', song_order: lastOrder + 1,
+    })
     showToast('Dodano do zaplanowanych')
   }
 
@@ -182,6 +187,7 @@ export function SongOverlay() {
       (m, ss) => ss.status === 'sung' ? Math.max(m, ss.song_order ?? -1) : m, -1,
     )
     markSongSung.mutate({
+      id: crypto.randomUUID(),
       service_id: selectedService.id,
       song_id: song.id,
       planned_id: plannedRow?.id ?? null,
@@ -223,17 +229,6 @@ export function SongOverlay() {
       <div className="scrim" onClick={closeSong} />
       <div className={`sheet${sungToday ? ' mark-sung' : plannedToday ? ' mark-planned' : ''}`} role="dialog" ref={sheetRef}>
         <div className="sheet-grab" />
-
-        {canGoPrev && (
-          <button className="sheet-nav" style={{ left: 10 }} onClick={goPrev} aria-label="Poprzednia pieśń">
-            <ChevronLeft size={26} strokeWidth={2} />
-          </button>
-        )}
-        {canGoNext && (
-          <button className="sheet-nav" style={{ right: 10 }} onClick={goNext} aria-label="Następna pieśń">
-            <ChevronRight size={26} strokeWidth={2} />
-          </button>
-        )}
 
         <div className="sheet-body" ref={sheetBodyRef}>
           {/* header */}
@@ -466,9 +461,21 @@ export function SongOverlay() {
             )}
           </div>
         </div>
+
+        {/* Osobny pasek pod treścią, a nie strzałki nad nią: te zasłaniały „Zaśpiewana". */}
+        {(canGoPrev || canGoNext) && (
+          <div className="sheet-nav">
+            <button className="btn btn-ghost" disabled={!canGoPrev} onClick={goPrev} aria-label="Poprzednia pieśń">
+              <ChevronLeft size={20} strokeWidth={2} /> Poprzednia
+            </button>
+            <button className="btn btn-ghost" disabled={!canGoNext} onClick={goNext} aria-label="Następna pieśń">
+              Następna <ChevronRight size={20} strokeWidth={2} />
+            </button>
+          </div>
+        )}
       </div>
 
-      {/* fullscreen author photo */}
+      {/* zdjęcie autora na cały ekran */}
       {photoFull && song.author_image && (
         <div
           onClick={() => setPhotoFull(false)}

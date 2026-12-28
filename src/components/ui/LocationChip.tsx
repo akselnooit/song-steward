@@ -17,7 +17,7 @@ export function LocationChip({ value, onClick }: LocationChipProps) {
   }
 
   return (
-    <button className="loc-chip" onClick={onClick} title="Zmień w Ustawieniach → Filtry">
+    <button className="loc-chip" onClick={onClick} title="Zmień w Ustawieniach → Preferencje">
       <MapPin size={15} strokeWidth={1.7} />
       {value}
     </button>
