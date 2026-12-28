@@ -15,7 +15,7 @@ import { announceRequest, createRequest, decide, personName, refuseWhenFull } fr
 import { proxyRest } from './rest.ts'
 import { deviceOf, endSession, requireAdmin, requireUser, sessionState, startSession } from './sessions.ts'
 import { handleUpdate, isFromTelegram, openRequest, pickUpAnswer } from './telegram.ts'
-import { createUser, listUsers, loginMethods, setBlocked, updateUser } from './users.ts'
+import { claimAccount, createUser, listUsers, loginMethods, setBlocked, updateUser } from './users.ts'
 
 export const app = new Hono()
 
@@ -127,6 +127,11 @@ app.post('/api/telegram/answer', async c => {
   if (!answer.userId) {
     const { rows } = await pool.query('SELECT id FROM auth.users WHERE telegram_id = $1', [answer.telegramId])
     if (rows[0]) await startSession(c, rows[0].id)
+    else if (await transaction(async tx => {
+      const id = await claimAccount(tx, answer)
+      if (id) await startSession(c, id, tx)
+      return id
+    })) return c.json({ state: 'confirmed' })
     else if (answer.name) await enterRequest(c, { name: answer.name, telegramId: answer.telegramId, telegramName: answer.telegramName })
     else return c.json({ state: 'unknown' })
     return c.json({ state: 'confirmed' })
@@ -136,7 +141,7 @@ app.post('/api/telegram/answer', async c => {
   try {
     await transaction(async tx => {
       if (inviteHash) await consumeInvite(tx, inviteHash, userId)
-      await tx.query('UPDATE auth.users SET telegram_id = $2, telegram_name = $3 WHERE id = $1', [userId, answer.telegramId, answer.telegramName])
+      await tx.query('UPDATE auth.users SET telegram_id = $2, telegram_name = $3, telegram_username = NULL WHERE id = $1', [userId, answer.telegramId, answer.telegramName])
       if (inviteHash) await startSession(c, userId, tx)
     })
   } catch (err) {
@@ -222,6 +227,7 @@ app.delete('/api/account/telegram', async c => {
 
 const userInput = z.object({
   name: z.string().trim().min(1).max(80),
+  telegramUsername: z.string().max(100).nullish(),
   leaderId: z.string().uuid().nullable(),
 })
 const userId = (c: Context) => z.string().uuid().parse(c.req.param('id'))
@@ -240,8 +246,10 @@ app.get('/api/users', async c => {
 
 app.post('/api/users', async c => {
   await requireAdmin(c)
-  const id = await createUser(await input(c, userInput))
-  return c.json({ id, inviteUrl: await createInvite(id) })
+  const user = await input(c, userInput)
+  const id = await createUser(user)
+  // Kto wejdzie przez Telegram, nie potrzebuje linku, a niewysłany link tylko czekałby na znalezienie.
+  return c.json({ id, inviteUrl: user.telegramUsername?.trim() ? null : await createInvite(id) })
 })
 
 app.put('/api/users/:id', async c => {

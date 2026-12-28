@@ -206,6 +206,49 @@ test('Telegram: zajęte konto nie zużywa zaproszenia, a webhook wymaga sekretu'
   assert.equal((await browser.call('POST', '/api/telegram', {}, { 'x-telegram-bot-api-secret-token': 'zly' })).status, 404)
 })
 
+test('Telegram: nazwa wpisana z góry wpuszcza raz, a potem liczy się identyfikator', async () => {
+  const { browser: boss } = await adminWithTelegram()
+  const created = await boss.post('/api/users', { name: 'Daria', telegramUsername: ' https://t.me/Daria_Test ', leaderId: null })
+  assert.equal(created.status, 200)
+  assert.equal(created.data.inviteUrl, null)
+  assert.equal((await boss.call('GET', '/api/users')).data.find((u: any) => u.name === 'Daria').telegramUsername, 'daria_test')
+  for (const telegramUsername of ['Jan Kowalski', '+48 600 100 200', 'abc', 'źrebak']) {
+    assert.equal((await boss.post('/api/users', { name: 'X', telegramUsername, leaderId: null })).status, 400, telegramUsername)
+  }
+  assert.equal((await boss.post('/api/users', { name: 'X', telegramUsername: '@DARIA_test', leaderId: null })).status, 409)
+
+  const login = async (from: object, path = '/api/login/telegram') => {
+    const browser = new Browser()
+    const request = (await browser.post(path, { name: 'Ktoś Inny' })).data
+    await fromTelegram({ callback_query: { id: '1', data: `yes:${request.id}`, from } })
+    return { browser, state: (await browser.post('/api/telegram/answer', request)).data.state }
+  }
+  // Imię udające nazwę konta nie otwiera cudzego dostępu.
+  assert.equal((await login({ id: 66, first_name: '@daria_test' })).state, 'unknown')
+  assert.equal((await login({ id: 66, username: 'daria_test2' })).state, 'unknown')
+
+  // Nawet przez „Poproś o dostęp” wchodzi na przygotowane konto, bez czekania.
+  const first = await login({ id: 55, username: 'Daria_Test' }, '/api/request/telegram')
+  assert.equal(first.state, 'confirmed')
+  assert.equal((await first.browser.me()).name, 'Daria')
+
+  // Po zmianie nazwy dalej wchodzi, a nowy właściciel starej nazwy już nie.
+  assert.equal((await (await login({ id: 55, username: 'nowa_nazwa' })).browser.me()).name, 'Daria')
+  assert.equal((await login({ id: 77, username: 'daria_test' })).state, 'unknown')
+  // Osoba z połączonym Telegramem nie dostanie drugiego konta.
+  assert.equal((await boss.post('/api/users', { name: 'Daria 2', telegramUsername: 'daria_test', leaderId: null })).status, 409)
+})
+
+test('Telegram: zablokowane konto z nazwą wpisaną z góry nie wpuszcza', async () => {
+  const id = await createUser({ name: 'Daria', telegramUsername: '@daria_test', leaderId: null })
+  await pool.query('UPDATE auth.users SET blocked_at = now() WHERE id = $1', [id])
+  const browser = new Browser()
+  const request = (await browser.post('/api/login/telegram')).data
+  await fromTelegram({ callback_query: { id: '1', data: `yes:${request.id}`, from: { id: 55, username: 'daria_test' } } })
+  assert.equal((await browser.post('/api/telegram/answer', request)).status, 403)
+  assert.equal(await browser.me(), null)
+})
+
 test('zwykły użytkownik nie zarządza kontami', async () => {
   const id = await createUser({ name: 'Edwin', leaderId: null })
   const other = await createUser({ name: 'Ruben', leaderId: null })

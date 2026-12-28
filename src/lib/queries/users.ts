@@ -10,6 +10,8 @@ export interface AppUser {
   /** Data prośby o dostęp; `null` = konto już przyjęte. */
   requestedAt: string | null
   telegram: boolean
+  /** Nazwa wpisana z góry; znika po pierwszym logowaniu, gdy konto jest już połączone. */
+  telegramUsername: string | null
   passkeys: number
   sessions: number
   lastSeenAt: string | null
@@ -18,7 +20,7 @@ export interface AppUser {
   leaderName: string | null
 }
 
-export interface UserInput { name: string; leaderId: string | null }
+export interface UserInput { name: string; telegramUsername: string | null; leaderId: string | null }
 
 export function useUsers(enabled: boolean) {
   return useQuery({ queryKey: qk.users(), queryFn: () => api<AppUser[]>('users'), enabled, staleTime: 0 })
@@ -37,7 +39,7 @@ function useUserMutation<T, R = unknown>(mutationFn: (input: T) => Promise<R>) {
   })
 }
 
-export const useCreateUser = () => useUserMutation((input: UserInput) => api<{ id: string; inviteUrl: string }>('users', input))
+export const useCreateUser = () => useUserMutation((input: UserInput) => api<{ id: string; inviteUrl: string | null }>('users', input))
 export const useUpdateUser = () => useUserMutation(({ id, ...input }: UserInput & { id: string }) => api(`users/${id}`, input, 'PUT'))
 export const useInviteUser = () => useUserMutation((id: string) => api<{ inviteUrl: string }>(`users/${id}/invite`, {}))
 export const useBlockUser = () => useUserMutation(({ id, blocked }: { id: string; blocked: boolean }) => api(`users/${id}/block`, { blocked }))

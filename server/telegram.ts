@@ -32,7 +32,7 @@ export async function openRequest(link: { userId?: string; inviteHash?: string; 
 
 export type Answer =
   | { state: 'waiting' | 'refused' | 'expired' }
-  | { state: 'confirmed'; telegramId: string; telegramName: string | null; userId: string | null; inviteHash: string | null; name: string | null }
+  | { state: 'confirmed'; telegramId: string; telegramName: string | null; telegramUsername: string | null; userId: string | null; inviteHash: string | null; name: string | null }
 
 /** Co się stało z prośbą tego urządzenia. Odpowiedź można odebrać tylko raz. */
 export async function pickUpAnswer(id: string, key: string): Promise<Answer> {
@@ -45,7 +45,7 @@ export async function pickUpAnswer(id: string, key: string): Promise<Answer> {
   if (!row) return { state: 'expired' }
   if (row.answer !== 'yes') return { state: 'refused' }
   return {
-    state: 'confirmed', telegramId: row.telegram_id, telegramName: row.telegram_name,
+    state: 'confirmed', telegramId: row.telegram_id, telegramName: row.telegram_name, telegramUsername: row.telegram_username,
     userId: row.user_id, inviteHash: row.invite_hash, name: row.name,
   }
 }
@@ -106,9 +106,11 @@ async function handlePress(press: NonNullable<Update['callback_query']>): Promis
   const [, answer, id] = /^(yes|no):([\w-]{16,64})$/.exec(press.data ?? '') ?? []
   if (id && press.from) {
     const { rowCount } = await pool.query(
-      `UPDATE auth.telegram_requests SET answer = $2, telegram_id = $3, telegram_name = $4
+      `UPDATE auth.telegram_requests SET answer = $2, telegram_id = $3, telegram_name = $4, telegram_username = $5
         WHERE id = $1 AND answer IS NULL AND ${VALID}`,
-      [id, answer, String(press.from.id), press.from.username ? `@${press.from.username}` : press.from.first_name ?? null],
+      // Imię w Telegramie jest dowolne, więc bez `@`: nie może udawać nazwy konta.
+      [id, answer, String(press.from.id), press.from.username ? `@${press.from.username}` : press.from.first_name?.replaceAll('@', '') ?? null,
+        press.from.username?.toLowerCase() ?? null],
     )
     const text = !rowCount ? EXPIRED
       : answer === 'yes' ? 'Gotowe. Wróć do Song Steward.' : 'Odrzucone. Nikt nie został zalogowany.'

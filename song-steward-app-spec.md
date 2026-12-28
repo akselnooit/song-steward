@@ -261,11 +261,12 @@ song-steward/
 - Bez zgody administratora nikt nie wejdzie. Administrator tworzy osobę w Ustawieniach → Użytkownicy i wysyła jej jednorazowy link (`/#/invite/…`, 7 dni). Ten sam link odzyskuje utracony dostęp.
 - „Poproś o dostęp”: ktoś podaje imię i wybiera sposób logowania, a administrator dostaje w Telegramie przyciski „Zaakceptuj” i „Odrzuć” (to samo w Ustawieniach → Użytkownicy). Do decyzji konto niczego nie otwiera; po akceptacji urządzenie wchodzi samo. Najwyżej 10 próśb naraz, po 30 dniach wygasają.
 - Dwa sposoby: **klucz dostępu** (Face ID, odcisk palca, PIN), **Telegram** (potwierdzenie w bocie z numerem widocznym na ekranie). Telegram pokazuje się tylko, gdy jest skonfigurowany na serwerze.
+- Dostęp z góry: administrator wpisuje przy osobie jej nazwę z Telegrama (np. `@jankowalski`) i nie wysyła zaproszenia. Pierwsze logowanie z tego konta Telegram wiąże je na stałe po identyfikatorze, a nazwa znika.
 - Własne sposoby logowania: Ustawienia → Twoje konto. Ostatniego nie da się usunąć.
 
 ### 5.9 Użytkownicy (`/users`, tylko administrator)
 
-Zapraszanie, edycja (nazwa, prowadzący), nowe zaproszenie, wylogowanie urządzeń, blokada (działa natychmiast) i usunięcie. Własnego konta administrator nie zablokuje ani nie usunie.
+Zapraszanie, edycja (nazwa, nazwa w Telegramie, prowadzący), nowe zaproszenie, wylogowanie urządzeń, blokada (działa natychmiast) i usunięcie. Własnego konta administrator nie zablokuje ani nie usunie.
 
 ---
 

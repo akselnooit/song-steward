@@ -13,6 +13,7 @@ import {
 function statusOf(u: AppUser): string {
   if (u.blocked) return 'Zablokowany'
   if (u.sessions > 0 && u.lastSeenAt) return `Ostatnio ${new Date(u.lastSeenAt).toLocaleDateString('pl-PL')}`
+  if (u.telegramUsername) return `Może wejść przez Telegram: @${u.telegramUsername}`
   if (u.inviteExpiresAt) return `Zaproszenie ważne do ${new Date(u.inviteExpiresAt).toLocaleDateString('pl-PL')}`
   if (!u.telegram && !u.passkeys) return 'Nie ma jak się zalogować, wyślij zaproszenie'
   return 'Niezalogowany'
@@ -22,16 +23,15 @@ const methodsOf = (u: AppUser) => [
   u.passkeys > 0 && 'klucz', u.telegram && 'Telegram',
 ].filter(Boolean).join(', ')
 
-/** Link jest pokazywany raz: w bazie zostaje tylko jego skrót. */
-function InviteLink({ name, url }: { name: string; url: string }) {
+/** Link z zaproszenia jest pokazywany raz: w bazie zostaje tylko jego skrót. */
+function LinkCard({ title, note, text, url }: { title: string; note: string; text: string; url: string }) {
   const [copied, setCopied] = useState(false)
-  const text = `Zaproszenie do Song Steward dla: ${name}`
   const copy = () => navigator.clipboard.writeText(url).then(() => setCopied(true), () => {})
   return (
     <div className="card" style={{ padding: 16, marginBottom: 16, borderColor: 'var(--accent-bd)', background: 'var(--accent-soft)' }}>
-      <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 4 }}>Zaproszenie gotowe</div>
+      <div style={{ fontWeight: 600, fontSize: 15, marginBottom: 4, color: 'var(--text)' }}>{title}</div>
       <p style={{ fontSize: 13, color: 'var(--text-2)', lineHeight: 1.5, margin: '0 0 10px' }}>
-        Wyślij ten link tylko tej osobie. Działa raz, przez 7 dni. Później nie da się go podejrzeć, ale możesz utworzyć nowy.
+        {note}
       </p>
       <div className="t-mono" style={{ fontSize: 12, wordBreak: 'break-all', userSelect: 'all', marginBottom: 12, color: 'var(--text-2)' }}>{url}</div>
       <div style={{ display: 'flex', gap: 8 }}>
@@ -51,6 +51,7 @@ function InviteLink({ name, url }: { name: string; url: string }) {
 function UserSheet({ user, users, isSelf, onClose }: { user: AppUser | null; users: AppUser[]; isSelf: boolean; onClose: () => void }) {
   const { data: leaders = [] } = useWorshipLeaders()
   const [name, setName] = useState(user?.name ?? '')
+  const [telegram, setTelegram] = useState(user?.telegramUsername ? `@${user.telegramUsername}` : '')
   const [leaderId, setLeaderId] = useState(user?.leaderId ?? null)
   const [inviteUrl, setInviteUrl] = useState<string | null>(null)
   const [created, setCreated] = useState(false)
@@ -76,7 +77,7 @@ function UserSheet({ user, users, isSelf, onClose }: { user: AppUser | null; use
   }
 
   const save = () => attempt(async () => {
-    const input = { name: name.trim(), leaderId }
+    const input = { name: name.trim(), telegramUsername: telegram.trim() || null, leaderId }
     if (user) {
       await update.mutateAsync({ id: user.id, ...input })
       setSaved(true)
@@ -94,7 +95,14 @@ function UserSheet({ user, users, isSelf, onClose }: { user: AppUser | null; use
     <Sheet open onClose={onClose}>
       <h2 className="t-title" style={{ fontSize: 20, margin: '0 0 16px' }}>{user ? user.name : created ? name : 'Nowy użytkownik'}</h2>
       {error && <ErrorNote>{error}</ErrorNote>}
-      {inviteUrl && <InviteLink key={inviteUrl} name={name} url={inviteUrl} />}
+      {inviteUrl && (
+        <LinkCard key={inviteUrl} title="Zaproszenie gotowe" text={`Zaproszenie do Song Steward dla: ${name}`} url={inviteUrl}
+          note="Wyślij ten link tylko tej osobie. Działa raz, przez 7 dni. Później nie da się go podejrzeć, ale możesz utworzyć nowy." />
+      )}
+      {created && !inviteUrl && (
+        <LinkCard title="Dostęp gotowy" text="Masz dostęp do Song Steward. Wejdź i wybierz „Zaloguj przez Telegram”." url={window.location.origin}
+          note={`Wyślij tej osobie adres aplikacji. Wejdzie od razu po wybraniu „Zaloguj przez Telegram” z konta @${telegram.trim().replace(/^.*[@/]/, '')}.`} />
+      )}
 
       {created ? (
         <button className="btn btn-ghost btn-block" onClick={onClose}>Gotowe</button>
@@ -103,6 +111,16 @@ function UserSheet({ user, users, isSelf, onClose }: { user: AppUser | null; use
           <label className="t-label" htmlFor="user-name" style={{ display: 'block', marginBottom: 8 }}>Imię i nazwisko</label>
           <input id="user-name" className="field" value={name} maxLength={80} autoComplete="off"
             onChange={e => { setName(e.target.value); setSaved(false) }} style={{ marginBottom: 16, padding: '0 14px', height: 50 }} />
+
+          {!user?.telegram && (
+            <>
+              <label className="t-label" htmlFor="user-telegram" style={{ display: 'block', marginBottom: 8 }}>Nazwa w Telegramie (niewymagana)</label>
+              <input id="user-telegram" className="field" value={telegram} maxLength={100} placeholder="@jankowalski"
+                autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false}
+                onChange={e => { setTelegram(e.target.value); setSaved(false) }} style={{ marginBottom: 6, padding: '0 14px', height: 50 }} />
+              <div className="hint" style={{ marginBottom: 16 }}>Ta osoba wejdzie przez Telegram od razu, bez zaproszenia.</div>
+            </>
+          )}
 
           <div className="t-label" style={{ marginBottom: 8 }}>Prowadzący</div>
           <div className="pill-row" style={{ marginBottom: 6 }}>
@@ -116,7 +134,7 @@ function UserSheet({ user, users, isSelf, onClose }: { user: AppUser | null; use
           <div className="hint" style={{ marginBottom: 18 }}>Wybrany prowadzący będzie podpowiadany przy nowych nabożeństwach.</div>
 
           <button className="btn btn-primary btn-block" onClick={save} disabled={busy || !name.trim()}>
-            {saved ? <><Check size={17} strokeWidth={2} /> Zapisano</> : user ? 'Zapisz' : 'Utwórz i pokaż zaproszenie'}
+            {saved ? <><Check size={17} strokeWidth={2} /> Zapisano</> : user ? 'Zapisz' : telegram.trim() ? 'Utwórz konto' : 'Utwórz i pokaż zaproszenie'}
           </button>
         </>
       )}
@@ -125,7 +143,7 @@ function UserSheet({ user, users, isSelf, onClose }: { user: AppUser | null; use
         <>
           <div className="t-label" style={{ margin: '24px 0 10px' }}>Dostęp</div>
           <div className="hint" style={{ marginBottom: 10 }}>
-            {methodsOf(user) ? `Logowanie: ${methodsOf(user)}.` : 'Brak sposobu logowania.'} Zalogowane urządzenia: {user.sessions}.
+            {methodsOf(user) ? `Logowanie: ${methodsOf(user)}.` : user.telegramUsername ? 'Czeka na pierwsze logowanie przez Telegram.' : 'Brak sposobu logowania.'} Zalogowane urządzenia: {user.sessions}.
           </div>
           <div style={{ display: 'grid', gap: 8 }}>
             {!user.blocked && (
