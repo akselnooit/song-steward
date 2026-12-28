@@ -5,7 +5,6 @@ export const qk = {
   worshipLeaders: () => ['worship-leaders'] as const,
   tagCategories: () => ['tag-categories'] as const,
   tags: () => ['tags'] as const,
-  songs: (collectionId?: string) => ['songs', collectionId ?? 'all'] as const,
   songsForSearch: () => ['songs-for-search'] as const,
   songDetail: (songId: string) => ['song', songId] as const,
   // Prefiks bez lokalizacji — po nim unieważniamy WSZYSTKIE warianty filtra

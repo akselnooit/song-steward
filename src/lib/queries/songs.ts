@@ -2,18 +2,13 @@ import { useMemo } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { db } from '../db'
 import { compareServices } from '../dates'
+import { songStats } from '../songList'
 import { qk } from './keys'
 import { useServices, useSungServiceSongs } from './services'
 import type { SongWithCollection, SongDetail } from '../types'
 
 export interface SongForSearch extends SongWithCollection {
   tagIds: string[]
-}
-
-/** Ile razy pieśń była zaśpiewana i kiedy ostatnio (`null` = nigdy). */
-export interface SongStat {
-  count: number
-  lastDate: string | null
 }
 
 /**
@@ -28,24 +23,7 @@ export function useSongStats(locationId?: string) {
   const { data: services } = useServices()
   const { data: sungRows } = useSungServiceSongs()
 
-  return useMemo(() => {
-    const stats = new Map<string, SongStat>()
-    if (!services || !sungRows) return stats
-    const byId = new Map(services.map(s => [s.id, s]))
-    for (const row of sungRows) {
-      const svc = byId.get(row.service_id)
-      if (!svc) continue
-      if (locationId && svc.location_id !== locationId) continue
-      const cur = stats.get(row.song_id)
-      if (!cur) {
-        stats.set(row.song_id, { count: 1, lastDate: svc.date })
-      } else {
-        cur.count++
-        if (!cur.lastDate || svc.date > cur.lastDate) cur.lastDate = svc.date
-      }
-    }
-    return stats
-  }, [services, sungRows, locationId])
+  return useMemo(() => songStats(services ?? [], sungRows ?? [], locationId), [services, sungRows, locationId])
 }
 
 async function fetchAllSongTags() {
@@ -92,23 +70,6 @@ export function useAllSongsForSearch() {
       })) as SongForSearch[]
     },
     staleTime: 1000 * 60 * 5,
-  })
-}
-
-export function useSongs(collectionId?: string) {
-  return useQuery({
-    queryKey: qk.songs(collectionId),
-    queryFn: async () => {
-      let q = db
-        .from('songs')
-        .select('id, collection_id, number, title, author, author_image, original_key, minor, collection:collections(id, name, short_name)')
-        .order('number')
-      if (collectionId) q = q.eq('collection_id', collectionId)
-      const { data, error } = await q
-      if (error) throw error
-      return data as unknown as SongWithCollection[]
-    },
-    staleTime: 1000 * 60 * 10,
   })
 }
 

@@ -16,7 +16,8 @@ A PWA for worship song leaders at an evangelical church in Wrocław. Built with 
 - **Server:** `server/` (Node 24 + Hono, `.ts` run without a build): sessions, passkeys, Telegram bot, users, static files, proxy to PostgREST
 - **DB:** PostgreSQL 18; `public` = app data through PostgREST (`src/lib/db.ts`), `auth` = users and sign-in, visible to the server only
 - **Icons:** Lucide React only (no emoji in nav/UI components)
-- **Validation:** zod (`src/lib/schemas.ts`)
+- **Validation:** zod (`src/lib/schemas.ts`, server input)
+- **Tests:** `npm run test:app` (pure logic from `src/lib`, no database), `npm test` (everything, needs the test database)
 - **Deploy:** push to `main` → GitHub Actions tests and builds `ghcr.io/akselnooit/song-steward` → the server pulls it within two minutes and runs migrations (`deploy/README.md`). Default workflow is committing straight to `main`.
 
 ## Database constant IDs

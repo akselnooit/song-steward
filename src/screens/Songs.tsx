@@ -7,9 +7,9 @@ import { useCollections, useTags, useTagCategories, useTodayServiceSongIds, useL
 import { useSongOverlay } from '../contexts/SongOverlayContext'
 import { useLocationFilter } from '../hooks/useLocationFilter'
 import { filterSongs, fold } from '../lib/search'
-import { collectionClass, compareSongs } from '../lib/utils'
+import { countTags, matchesTags, sortSongs, type SongStat, type SortMode } from '../lib/songList'
+import { collectionClass } from '../lib/utils'
 import { agoLabelPL } from '../lib/dates'
-import type { SongStat } from '../lib/queries/songs'
 
 const LS_COLS = 'ss-songs-cols'
 const LS_INC  = 'ss-songs-inc'
@@ -20,15 +20,6 @@ const SCRUBBER_THRESHOLD = 40
 /** Ile podpowiedzi tagów pokazujemy nad listą. Pasek i tak się przewija, ale
  *  po kilkunastu chipach przestaje być „podpowiedzią", a staje się drugą listą. */
 const MAX_SUGGESTIONS = 12
-
-/**
- * Porządek listy pieśni.
- * - `number` — numer rosnąco (przeglądanie śpiewnika, domyślny),
- * - `rare`   — nigdy niegrane na początku, potem od najdawniej granych,
- * - `often`  — od najczęściej granych.
- * Statystyki liczą się w zakresie globalnego filtra lokalizacji.
- */
-type SortMode = 'number' | 'rare' | 'often'
 
 const SORTS: { v: SortMode; label: string }[] = [
   { v: 'number', label: 'Numer' },
@@ -47,12 +38,6 @@ function readSet(key: string): Set<string> {
 function readSort(): SortMode {
   const v = localStorage.getItem(LS_SORT)
   return v === 'rare' || v === 'often' ? v : 'number'
-}
-
-function matches(tagIds: string[], inc: Set<string>, exc: Set<string>) {
-  for (const id of inc) if (!tagIds.includes(id)) return false
-  for (const id of exc) if (tagIds.includes(id)) return false
-  return true
 }
 
 function FilterTag({ name, source, inc, exc, onInc, onExc }: {
@@ -206,34 +191,13 @@ export function Songs() {
   // Filtered by collections + tags (drives tag availability in sheet — ignores text)
   const tagFiltered = useMemo(() => {
     if (inc.size === 0 && exc.size === 0) return colFiltered
-    return colFiltered.filter(s => matches(s.tagIds, inc, exc))
+    return colFiltered.filter(s => matchesTags(s.tagIds, inc, exc))
   }, [colFiltered, inc, exc])
 
   // Wynik filtrowania (+ szukanie tekstem), jeszcze bez porządku wyświetlania.
   const filtered = useMemo(() => filterSongs(tagFiltered, q), [tagFiltered, q])
 
-  // Porządek wyświetlania. Domyślnie numer rosnąco (przy remisie wg kolekcji:
-  // DP, KM, potem inne). W trybach statystycznych ten sam porządek jest
-  // rozstrzygnięciem remisów, żeby lista nigdy nie „drgała" losowo.
-  const sorted = useMemo(() => {
-    const byNumber = (a: typeof filtered[number], b: typeof filtered[number]) =>
-      compareSongs({ number: a.number, short: a.collection.short_name }, { number: b.number, short: b.collection.short_name })
-    const arr = [...filtered]
-    if (sort === 'often') {
-      arr.sort((a, b) => (stats.get(b.id)?.count ?? 0) - (stats.get(a.id)?.count ?? 0) || byNumber(a, b))
-    } else if (sort === 'rare') {
-      // Nigdy niegrane mają pustą datę, a pusty łańcuch sortuje się przed każdą
-      // datą ISO — trafiają więc na początek, dokładnie tam, gdzie mają być.
-      arr.sort((a, b) => {
-        const la = stats.get(a.id)?.lastDate ?? ''
-        const lb = stats.get(b.id)?.lastDate ?? ''
-        return la.localeCompare(lb) || byNumber(a, b)
-      })
-    } else {
-      arr.sort(byNumber)
-    }
-    return arr
-  }, [filtered, sort, stats])
+  const sorted = useMemo(() => sortSongs(filtered, sort, stats), [filtered, sort, stats])
 
   const songIds = useMemo(() => sorted.map(s => s.id), [sorted])
 
@@ -273,18 +237,12 @@ export function Songs() {
     const nq = fold(q.trim())
     const base = nq ? tagFiltered : filtered
     if (!nq && base.length < 3) return []
-    const counts = new Map<string, number>()
-    for (const s of base) {
-      for (const id of s.tagIds) counts.set(id, (counts.get(id) ?? 0) + 1)
-    }
-    const total = base.length
-    return [...counts.entries()]
-      .filter(([id, c]) =>
+    return countTags(base)
+      .filter(({ id, count }) =>
         !inc.has(id) && !exc.has(id) &&
-        (nq ? fold(tagName(id)).includes(nq) : c > 1 && c < total))
-      .sort((a, b) => b[1] - a[1])
+        (nq ? fold(tagName(id)).includes(nq) : count > 1 && count < base.length))
       .slice(0, MAX_SUGGESTIONS)
-      .map(([id, c]) => ({ id, count: c, name: tagName(id) }))
+      .map(t => ({ ...t, name: tagName(t.id) }))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filtered, tagFiltered, q, inc, exc, allTags])
 

@@ -74,7 +74,7 @@ export async function sessionState(c: Context): Promise<SessionUser | 'pending' 
   }
 }
 
-export async function currentUser(c: Context): Promise<SessionUser | null> {
+async function currentUser(c: Context): Promise<SessionUser | null> {
   const state = await sessionState(c)
   return state === 'pending' ? null : state
 }

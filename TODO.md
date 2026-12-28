@@ -48,6 +48,4 @@
 
 ## Jakość kodu / techniczne
 
-- **Testy aplikacji** — Serwer ma testy (`tests/`), a sama aplikacja żadnych. Filtrowanie po tagach AND/NOT, wyszukiwarka, statystyki i kolejność pieśni są podatne na ciche regresje. Wyciągnąć czystą logikę do `lib/` i testować bez renderowania Reacta.
-
 - **Walidacja mutacji** — Zod jest w stacku (`schemas.ts`). Kluczowe mutacje (tworzenie nabożeństwa, dodawanie pieśni do nabożeństwa, tagi) mogą skorzystać z walidacji przed wysłaniem do bazy — szczególnie pola NOT NULL i wartości enum `status`.

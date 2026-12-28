@@ -146,7 +146,7 @@ song-steward/
 │   ├── router.tsx            # createHashRouter + ProtectedRoute
 │   ├── index.css             # Tokeny designu (OKLCH), motywy, style bazowe
 │   ├── screens/              # Dashboard, Songs, Services, Live, Settings, Moderation, Login, Invite, Users
-│   ├── components/           # Layout, TabBar, SongOverlay, NewServiceSheet, NotesEditor,
+│   ├── components/           # Layout, TabBar, SongOverlay, ServiceForm, NewServiceSheet, NotesEditor,
 │   │   │                     # UpdateBanner, SyncIndicator, PremiumThanks, ProtectedRoute…
 │   │   └── ui/               # TagPill, SongCard, Sheet, LocationChip, TimePicker, Scrubber…
 │   ├── contexts/             # SongOverlayContext (globalny podgląd pieśni)
@@ -158,11 +158,15 @@ song-steward/
 │       ├── session.ts        # Kto jest zalogowany
 │       ├── types.ts          # Typy TypeScript (tabele + RPC)
 │       ├── schemas.ts        # Schematy zod
+│       ├── search.ts         # Szukanie pieśni
+│       ├── songList.ts       # Filtry tagów, statystyki i porządek listy pieśni
+│       ├── setlist.ts        # Kolejność pieśni na nabożeństwie, kolizje terminów
 │       └── queries/          # Zapytania i mutacje TanStack Query
 ├── server/                   # Serwer: sesje, klucze, Telegram, użytkownicy, migracje
 ├── db/migrations/            # Schemat i migracje SQL (patrz §3)
 ├── deploy/                   # Pliki serwera domowego (compose, kopie, aktualizacje)
-├── tests/                    # Testy serwera na prawdziwej bazie i szukania pieśni
+├── tests/                    # Testy serwera na prawdziwej bazie
+│   └── app/                  # Testy aplikacji: szukanie, filtry, statystyki, kolejność, daty (bez bazy)
 ├── moved/                    # Strona „nowy adres” dla GitHub Pages
 ├── supabase/                 # Stara baza, tylko do wglądu
 ├── scripts/
@@ -286,6 +290,8 @@ Zapraszanie, edycja (nazwa, nazwa w Telegramie, prowadzący), nowe zaproszenie, 
 ## 7. Konfiguracja środowiska
 
 Zmienne środowiskowe serwera opisuje `server/config.ts`. Na serwerze domowym leżą w `~/song-steward/.env`, nigdy w repozytorium. Aplikacja w przeglądarce nie potrzebuje żadnych.
+
+Testy aplikacji bez bazy: `npm run test:app`. Wszystkie: `npm test`.
 
 Lokalnie: `docker compose -f tests/docker-compose.yml up -d`, `npm run migrate`, `npm run server` i `npm run dev`.
 

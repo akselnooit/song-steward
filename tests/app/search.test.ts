@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { filterSongs, fold, rankSongs } from '../src/lib/search.ts'
+import { filterSongs, fold, rankSongs } from '../../src/lib/search.ts'
 
 const song = (short_name: string, number: number, title: string, author: string | null = null) =>
   ({ number, title, author, collection: { short_name } })

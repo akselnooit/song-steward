@@ -11,6 +11,7 @@ import { useWakeLock } from '../hooks/useWakeLock'
 import { keyLabel, collectionClass, songTreasuresUrl } from '../lib/utils'
 import songTreasuresIcon from '../assets/song-treasures-icon.png'
 import { compareServices, formatDateWithYearPL, formatTimePL, todayStr } from '../lib/dates'
+import { nextOrder } from '../lib/setlist'
 
 // Data z godziną — w tym arkuszu wybiera się KONKRETNE nabożeństwo, więc dwa
 // tego samego dnia muszą być rozróżnialne.
@@ -168,30 +169,23 @@ export function SongOverlay() {
 
   const doPlan = () => {
     if (!selectedService) return
-    const lastOrder = selectedServiceSongs.reduce(
-      (m, ss) => ss.status === 'planned' ? Math.max(m, ss.song_order ?? -1) : m, -1,
-    )
     addServiceSong.mutate({
-      id: crypto.randomUUID(), service_id: selectedService.id, song_id: song.id, status: 'planned', song_order: lastOrder + 1,
+      id: crypto.randomUUID(), service_id: selectedService.id, song_id: song.id,
+      status: 'planned', song_order: nextOrder(selectedServiceSongs, 'planned'),
     })
     showToast('Dodano do zaplanowanych')
   }
 
-  // Zaśpiewane: nadaj najwyższy song_order (max+1), żeby nowo zaśpiewana trafiła
-  // na szczyt listy. Nigdy null — null psuł kolejność (sortował się jako „na górze").
   // Jeśli pieśń jest zaplanowana, awansujemy TEN wiersz zamiast wstawiać drugi —
   // dzięki temu plan się zwalnia i „Zaplanuj" znów działa.
   const doMarkSung = () => {
     if (!selectedService) return
-    const maxSungOrder = selectedServiceSongs.reduce(
-      (m, ss) => ss.status === 'sung' ? Math.max(m, ss.song_order ?? -1) : m, -1,
-    )
     markSongSung.mutate({
       id: crypto.randomUUID(),
       service_id: selectedService.id,
       song_id: song.id,
       planned_id: plannedRow?.id ?? null,
-      song_order: maxSungOrder + 1,
+      song_order: nextOrder(selectedServiceSongs, 'sung'),
     })
     showToast(plannedRow ? 'Oznaczono jako zaśpiewaną' : 'Dodano do zaśpiewanych')
   }

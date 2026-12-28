@@ -30,7 +30,7 @@ export async function openRequest(link: { userId?: string; inviteHash?: string; 
   return { ...request, url: `https://t.me/${botName()}?start=${request.id}` }
 }
 
-export type Answer =
+type Answer =
   | { state: 'waiting' | 'refused' | 'expired' }
   | { state: 'confirmed'; telegramId: string; telegramName: string | null; telegramUsername: string | null; userId: string | null; inviteHash: string | null; name: string | null }
 

@@ -54,7 +54,7 @@ export interface WorshipLeader {
   auth_user_id: string | null
 }
 
-export interface Service {
+interface Service {
   id: string
   location_id: string
   category_id: string
@@ -65,7 +65,7 @@ export interface Service {
   notes: string | null
 }
 
-export interface ServiceSong {
+interface ServiceSong {
   id: string
   service_id: string
   song_id: string
@@ -80,7 +80,7 @@ export interface SongWithCollection extends Song {
   collection: Collection
 }
 
-export interface SongTagWithTag extends SongTag {
+interface SongTagWithTag extends SongTag {
   tag: Tag
 }
 

@@ -73,7 +73,7 @@ export function expired<T extends { name: string; createdTime: string }>(files: 
 }
 const dateOf = (f: { name: string }) => /^song-steward-(\d{4}-\d{2}-\d{2})\.sql\.gz\.age$/.exec(f.name)?.[1] ?? null
 
-export async function encrypt(data: Uint8Array): Promise<Uint8Array> {
+async function encrypt(data: Uint8Array): Promise<Uint8Array> {
   const encrypter = new Encrypter()
   encrypter.addRecipient(config.ageRecipient)
   return encrypter.encrypt(data)

@@ -5,7 +5,6 @@ interface SongCardProps {
   number: number
   title: string
   author: string
-  authorImage?: string | null
   songKey?: string
   minor?: boolean
   showKey?: boolean

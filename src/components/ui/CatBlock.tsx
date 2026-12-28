@@ -1,26 +1,19 @@
-import { useState } from 'react'
 import { ChevronRight, Lock } from 'lucide-react'
 
 interface CatBlockProps {
   name: string
   selectedCount?: number
-  defaultOpen?: boolean
   locked?: boolean
-  /** Controlled open state. When provided (with onToggle), the parent owns open/close — used for single-open accordions. */
-  open?: boolean
-  onToggle?: () => void
+  /** Otwarciem steruje ekran, bo naraz ma być rozwinięta jedna kategoria. */
+  open: boolean
+  onToggle: () => void
   children: React.ReactNode
 }
 
-export function CatBlock({ name, selectedCount, defaultOpen = false, locked, open: openProp, onToggle, children }: CatBlockProps) {
-  const [internalOpen, setInternalOpen] = useState(defaultOpen)
-  const isControlled = openProp !== undefined
-  const open = isControlled ? openProp : internalOpen
-  const toggle = () => { if (isControlled) onToggle?.(); else setInternalOpen(o => !o) }
-
+export function CatBlock({ name, selectedCount, locked, open, onToggle, children }: CatBlockProps) {
   return (
     <div className="cat-block">
-      <div className="cat-head" onClick={toggle}>
+      <div className="cat-head" onClick={onToggle}>
         <span className="name">
           {name}
           {locked && <Lock size={13} />}

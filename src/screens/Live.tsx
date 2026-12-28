@@ -7,7 +7,8 @@ import {
 } from '@dnd-kit/core'
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { HRow, MetaChip, Sheet, TimePicker } from '../components/ui'
+import { MetaChip, Sheet } from '../components/ui'
+import { ServiceForm } from '../components/ServiceForm'
 import { NotesStatus } from '../components/NotesStatus'
 import { NotesEditor } from '../components/NotesEditor'
 import { useWakeLock } from '../hooks/useWakeLock'
@@ -16,121 +17,29 @@ import { useSongOverlay } from '../contexts/SongOverlayContext'
 import {
   useService, useServiceSongs,
   useAddServiceSong, useMarkSongSung, useReorderServiceSongs, useRemoveServiceSong,
-  useUpdateService, useLocations, useServiceCategories, useWorshipLeaders, useServices,
+  useUpdateService,
 } from '../lib/queries'
 import { useAllSongsForSearch } from '../lib/queries/songs'
 import type { ServiceSongWithSong, ServiceWithRefs } from '../lib/types'
 import { rankSongs } from '../lib/search'
+import { inOrder, nextOrder, orderChanges } from '../lib/setlist'
 import { collectionClass, compareSongs } from '../lib/utils'
 import { inHorizontalScroller, isEditableTarget } from '../lib/gestures'
-import { formatDateWithYearPL, formatTimePL, timeKey, todayStr } from '../lib/dates'
+import { formatDateWithYearPL, formatTimePL, todayStr } from '../lib/dates'
 
 // ── Edit service sheet ───────────────────────────────────────────
 
 function EditServiceSheet({ service, open, onClose }: {
   service: ServiceWithRefs; open: boolean; onClose: () => void
 }) {
-  const { data: locations = [] } = useLocations()
-  const { data: categories = [] } = useServiceCategories()
-  const { data: leaders = [] } = useWorshipLeaders()
-  const { data: allServices = [] } = useServices()
   const updateService = useUpdateService()
-
-  // Godzina istniejącego nabożeństwa przychodzi z bazy jako „19:00:00" — TimePicker
-  // i walidacja operują na „HH:MM", więc obcinamy sekundy raz, tutaj.
-  const [date, setDate] = useState(service.date)
-  const [time, setTime] = useState<string | null>(timeKey(service.start_time))
-  const [locationId, setLocationId] = useState(service.location_id)
-  const [categoryId, setCategoryId] = useState(service.category_id)
-  const [leaderId, setLeaderId] = useState(service.worship_leader_id ?? '')
-
-  useEffect(() => {
-    if (open) {
-      setDate(service.date)
-      setTime(timeKey(service.start_time))
-      setLocationId(service.location_id)
-      setCategoryId(service.category_id)
-      setLeaderId(service.worship_leader_id ?? '')
-    }
-  }, [open, service])
-
-  // Ta sama blokada, co przy tworzeniu — z pominięciem samego siebie, żeby zapis
-  // bez zmiany terminu nie zgłaszał kolizji z własnym wpisem.
-  const duplicate = time !== null && allServices.find(s =>
-    s.id !== service.id && s.date === date && s.location_id === locationId
-    && timeKey(s.start_time) === timeKey(time),
-  )
-
-  const canSave = !!(date && time && locationId && categoryId && !duplicate)
-
-  const handleSave = () => {
-    if (!canSave || !time) return
-    updateService.mutate({
-      id: service.id,
-      date,
-      start_time: time,
-      location_id: locationId,
-      category_id: categoryId,
-      worship_leader_id: leaderId || null,
-    }, { onSuccess: onClose })
-  }
-
   return (
     <Sheet open={open} onClose={onClose}>
-      <div className="t-title" style={{ fontSize: 20, marginBottom: 20 }}>Edytuj nabożeństwo</div>
-
-      <label className="t-label" style={{ display: 'block', marginBottom: 8 }}>Data</label>
-      <input type="date" className="field"
-        style={{ padding: '13px 14px', marginBottom: 18 }}
-        value={date} onChange={e => setDate(e.target.value)} />
-
-      <div className="t-label" style={{ marginBottom: 8 }}>Godzina</div>
-      <TimePicker value={time} onChange={setTime} />
-
-      <div className="t-label" style={{ marginBottom: 8 }}>Lokalizacja</div>
-      <HRow selected={locationId} style={{ marginBottom: 18 }}>
-        {locations.map(l => (
-          <button key={l.id} className={`tag${locationId === l.id ? ' include' : ''}`}
-            data-selected={locationId === l.id ? 'true' : undefined}
-            onClick={() => setLocationId(l.id)}>{l.name}</button>
-        ))}
-      </HRow>
-
-      <div className="t-label" style={{ marginBottom: 8 }}>Kategoria</div>
-      <HRow selected={categoryId} style={{ marginBottom: 18 }}>
-        {categories.map(c => (
-          <button key={c.id} className={`tag${categoryId === c.id ? ' include' : ''}`}
-            data-selected={categoryId === c.id ? 'true' : undefined}
-            onClick={() => setCategoryId(c.id)}>{c.name}</button>
-        ))}
-      </HRow>
-
-      <div className="t-label" style={{ marginBottom: 8 }}>Prowadzący muzykę (opcjonalnie)</div>
-      <HRow selected={leaderId} style={{ marginBottom: 24 }}>
-        <button className={`tag${!leaderId ? ' include' : ''}`}
-          data-selected={!leaderId ? 'true' : undefined}
-          onClick={() => setLeaderId('')}>
-          Brak
-        </button>
-        {leaders.map(l => (
-          <button key={l.id} className={`tag${leaderId === l.id ? ' include' : ''}`}
-            data-selected={leaderId === l.id ? 'true' : undefined}
-            onClick={() => setLeaderId(id => id === l.id ? '' : l.id)}>{l.name}</button>
-        ))}
-      </HRow>
-
-      {duplicate && (
-        <div style={{ fontSize: 13, color: 'var(--danger)', marginBottom: 14, lineHeight: 1.45 }}>
-          W tej lokalizacji jest już nabożeństwo o {formatTimePL(duplicate.start_time)} tego dnia
-          ({duplicate.category.name}).
-        </div>
-      )}
-
-      <button className="btn btn-primary btn-block"
-        disabled={!canSave || updateService.isPending}
-        onClick={handleSave}>
-        {updateService.isPending ? 'Zapisuję…' : 'Zapisz zmiany'}
-      </button>
+      <ServiceForm
+        title="Edytuj nabożeństwo" initial={service} ownId={service.id}
+        submitLabel="Zapisz zmiany" busyLabel="Zapisuję…" busy={updateService.isPending}
+        onSubmit={fields => updateService.mutate({ id: service.id, ...fields }, { onSuccess: onClose })}
+      />
     </Sheet>
   )
 }
@@ -229,36 +138,23 @@ export function Live() {
     toastTimer.current = setTimeout(() => setToast(null), 1800)
   }
 
-  const planned = useMemo(
-    () => serviceSongs.filter(ss => ss.status === 'planned').sort((a, b) => (a.song_order ?? 999) - (b.song_order ?? 999)),
-    [serviceSongs]
-  )
-  // null → -1 (najniższy), żeby ewentualne stare wpisy z null trafiały na DÓŁ (rank 1),
-  // a nie „przyklejały się" na górze i nie spychały świeżo zaśpiewanych.
-  const sung = useMemo(
-    () => serviceSongs.filter(ss => ss.status === 'sung').sort((a, b) => (a.song_order ?? -1) - (b.song_order ?? -1)),
-    [serviceSongs]
-  )
+  const planned = useMemo(() => inOrder(serviceSongs, 'planned'), [serviceSongs])
+  const sung = useMemo(() => inOrder(serviceSongs, 'sung'), [serviceSongs])
   const sungReversed = useMemo(() => [...sung].reverse(), [sung])
 
   const searchResults = useMemo(() => rankSongs(allSongs, searchQ, (a, b) =>
     compareSongs({ number: a.number, short: a.collection.short_name }, { number: b.number, short: b.collection.short_name }),
   ).slice(0, 4), [allSongs, searchQ])
 
-  // Najwyższy song_order wśród zaśpiewanych + 1 — nowo zaśpiewana zawsze na szczycie.
-  // Oparte o max istniejącego porządku (nie o liczbę wierszy — to psuło się przy
-  // usunięciach/lukach) i tylko o pieśni ZAŚPIEWANE (nie o moment zaplanowania).
-  const nextSungOrder = () => sung.reduce((m, ss) => Math.max(m, ss.song_order ?? -1), -1) + 1
   const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
   const doAddPlanned = (songId: string) => {
-    const maxPlannedOrder = planned.reduce((m, ss) => Math.max(m, ss.song_order ?? 0), -1)
     addServiceSong.mutate({
       id: crypto.randomUUID(),
       service_id: serviceId!,
       song_id: songId,
       status: 'planned',
-      song_order: maxPlannedOrder + 1,
+      song_order: nextOrder(serviceSongs, 'planned'),
     })
     setSearchQ('')
     showToast('Dodano do zaplanowanych')
@@ -274,7 +170,7 @@ export function Live() {
       service_id: serviceId!,
       song_id: songId,
       planned_id: plannedId,
-      song_order: nextSungOrder(),
+      song_order: nextOrder(serviceSongs, 'sung'),
     })
     setSearchQ('')
     showToast(plannedId ? 'Oznaczono jako zaśpiewaną' : 'Dodano do zaśpiewanych')
@@ -379,7 +275,7 @@ export function Live() {
   )
 
   const saveOrder = (songs: ServiceSongWithSong[]) => {
-    const order = songs.map((ss, i) => ({ id: ss.id, song_order: i })).filter((o, i) => songs[i].song_order !== o.song_order)
+    const order = orderChanges(songs)
     if (order.length > 0) reorderServiceSongs.mutate({ service_id: serviceId!, order })
   }
 
