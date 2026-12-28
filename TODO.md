@@ -4,7 +4,6 @@
 
 - **Pieśni na zakończenie** — Tag „🎯 Zakończenie" już istnieje, ale nie ma go żadna pieśń. Przejść przez pieśni i zaznaczyć te, które pasują na koniec nabożeństwa. Cel: jednym filtrem dostać kandydatów na ostatnią pieśń.
 - **Pieśni o uświęceniu** — Tag „Przemiana, uświęcenie" już istnieje (9 pieśni w grudniu 2026). Uzupełnić go w pozostałych pieśniach o tej tematyce, zamiast zakładać drugi.
-- **„Ponowne przyjście" i „Przyjście Jezusa"** — Sprawdzone w grudniu 2026: 21 i 29 pieśni, z tego 13 wspólnych. Pierwszy należy do zamkniętej kategorii „Tagi SSF" (ze śpiewnika), drugi jest własny. Nie kasować, tylko rozróżnić opisem.
 - **Tag "Krótka" — otagowanie pieśni** — Dodać tag "Krótka" do kategorii 🎤 Charakter, a następnie przejść przez kolekcje (szczególnie DP) i otagować krótkie pieśni. Cel: szybkie znalezienie czegoś krótkiego w trakcie świadectw lub na koniec nabożeństwa — wystarczy wyfiltrować "Krótka" + "Żywa melodia" w wyszukiwarce.
 - **Tekst z akordami** — Widok pieśni powinien mieć tekst z akordami po prawej stronie z przewijaniem. Na razie nie mamy tekstów w bazie, więc odkładamy na później.
 - **Podobne pieśni** — Na stronie danej pieśni wyświetlać listę podobnych pieśni na podstawie wspólnych tagów/znaczników. Cel: lider uwielbienia może łatwo znaleźć pieśni o podobnym charakterze lub tematyce bez potrzeby ręcznego przeszukiwania bazy.
@@ -17,7 +16,6 @@
 
 ## Wyszukiwanie
 
-- **Opisy tagów w aplikacji** — Pokazać opis tagu w edytorze tagów i przy pieśni oraz pozwolić go edytować (pole `tags.description` już jest, dziś puste dla wszystkich 90 tagów). Opis ma mówić, kiedy użyć tagu i kiedy nie, bo na nim będą się opierać propozycje AI.
 - **Oznaczenie na liście pieśni: śpiewana kiedykolwiek w tej lokalizacji** — Na liście wszystkich pieśni pokazywać, które pieśni były już kiedykolwiek zaśpiewane w wybranej lokalizacji (wg globalnego filtra lokalizacji), a które nigdy. Cel: szybkie wybieranie pieśni jeszcze nieśpiewanych w danym zborze. Uwaga: różni się od dzisiejszego oznaczenia „zaśpiewane dziś" — tu chodzi o całą historię lokalizacji, nie o bieżące nabożeństwo.
 
 ## Nabożeństwa
@@ -29,7 +27,7 @@
 ## Pomysły: AI i integracje
 
 - **Nasłuch w trakcie nabożeństwa** — Przycisk „Słuchaj" na ekranie nabożeństwa: mowa zamienia się na tekst, a aplikacja proponuje około 5 pasujących pieśni z uzasadnieniem. Najpierw mały test na 10 minutach prawdziwego nagrania. Dźwięku nie zapisywać, tekst kasować po nabożeństwie, uprzedzać zebranych. Na iPhonie ekran musi być włączony.
-- **Tagi proponowane przez AI** — AI czyta opis tagu i treść pieśni, a potem proponuje dodanie albo usunięcie tagu. Propozycje mają źródło `ai` (fioletowe) i trafiają do moderacji, nigdy od razu do pieśni.
+- **Tagi od AI przy nowych pieśniach** — Ekran „Propozycje AI" już jest, a pierwszą rewizję przygotowano poza aplikacją. Kolejny krok: przycisk, który sam poprosi AI o tagi dla wybranych pieśni na podstawie opisów tagów i zapisze je przez `propose_tag_change`.
 - **Streszczenie i motywy pieśni** — Przy każdej pieśni krótki opis własnymi słowami, o czym jest. Bez przechowywania tekstów, które są chronione prawem autorskim. Podstawa dla nasłuchu, podobnych pieśni i szukania znaczeniem.
 - **Szukanie znaczeniem** — Wpisujesz „coś o wierności w małych rzeczach" i dostajesz pieśni o tym, nawet jeśli tych słów nie ma w tytule.
 - **Propozycja zestawu** — Z tematu nabożeństwa: pieśń na rozpoczęcie, środek i zakończenie, z pominięciem ostatnio śpiewanych i z płynnym przejściem tonacji.

@@ -8,6 +8,7 @@
   --src-confirmed: oklch(0.52 0.14 256); --src-confirmed-soft: oklch(0.95 0.035 256); --src-confirmed-bd: oklch(0.86 0.06 256);
   --src-user: oklch(0.60 0.12 74);       --src-user-soft: oklch(0.95 0.05 80);        --src-user-bd: oklch(0.85 0.08 78);
   --src-ai: oklch(0.54 0.16 300);        --src-ai-soft: oklch(0.95 0.04 300);         --src-ai-bd: oklch(0.86 0.06 300);
+  --ai-2-soft: oklch(0.94 0.05 350);
   --danger: oklch(0.55 0.19 27);         --danger-soft: oklch(0.95 0.045 27);         --danger-bd: oklch(0.85 0.09 27);
   --col-dp:  oklch(0.57 0.15 350);  --col-dp-soft:  oklch(0.94 0.03 350);  --col-dp-bd:  oklch(0.85 0.065 350);
   --col-km:  oklch(0.56 0.14 55);   --col-km-soft:  oklch(0.94 0.03 55);   --col-km-bd:  oklch(0.85 0.065 55);
@@ -22,6 +23,7 @@
   --src-confirmed: oklch(0.74 0.12 256); --src-confirmed-soft: oklch(0.34 0.07 256); --src-confirmed-bd: oklch(0.45 0.09 256);
   --src-user: oklch(0.80 0.11 78);       --src-user-soft: oklch(0.36 0.06 78);       --src-user-bd: oklch(0.50 0.08 78);
   --src-ai: oklch(0.74 0.14 300);        --src-ai-soft: oklch(0.35 0.07 300);        --src-ai-bd: oklch(0.47 0.09 300);
+  --ai-2-soft: oklch(0.36 0.09 350);
   --danger: oklch(0.70 0.17 27);         --danger-soft: oklch(0.35 0.08 27);         --danger-bd: oklch(0.48 0.11 27);
   --col-dp:  oklch(0.75 0.13 350);  --col-dp-soft:  oklch(0.34 0.07 350);  --col-dp-bd:  oklch(0.47 0.09 350);
   --col-km:  oklch(0.78 0.12 55);   --col-km-soft:  oklch(0.35 0.07 55);   --col-km-bd:  oklch(0.50 0.09 55);
@@ -251,7 +253,10 @@ input[type="date"].field { -webkit-appearance: none; appearance: none; }
 .tag.src-confirmed .dot { background: var(--src-confirmed); }
 .tag.src-user { background: var(--src-user-soft); color: var(--src-user); border-color: var(--src-user-bd); }
 .tag.src-user .dot { background: var(--src-user); }
-.tag.src-ai { background: var(--src-ai-soft); color: var(--src-ai); border-color: var(--src-ai-bd); }
+/* Zmiany od AI czekające na decyzję: fiolet jak dotąd, z przejściem w róż, żeby odróżniały się od reszty. */
+.tag.src-ai, .tag.ai-out, .ai-ico, .ai-count, .ai-note { --ai-wash: linear-gradient(105deg, var(--src-ai-soft), var(--ai-2-soft)); }
+.tag.src-ai { background: var(--ai-wash); color: var(--src-ai); border-color: var(--src-ai-bd); }
+.tag.ai-out { background: var(--ai-wash); color: var(--src-ai); border: 1px dashed var(--src-ai-bd); text-decoration: line-through; }
 .tag.src-ai .dot { background: var(--src-ai); }
 .tag.include { background: var(--accent); color: var(--accent-contrast); border-color: transparent; }
 .tag.exclude { background: var(--danger-soft); color: var(--danger); border-color: var(--danger-bd); text-decoration: line-through; }
@@ -425,6 +430,33 @@ input[type="date"].field { -webkit-appearance: none; appearance: none; }
 /* position: fixed + wysoki z-index → toast nigdy nie chowa się pod arkuszem/overlayem
    ani nie jest przycinany przez scroll-kontener .screen. */
 .saved-toast { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(90px + env(safe-area-inset-bottom)); background: var(--text); color: var(--bg); font-size: 13px; font-weight: 600; padding: 9px 16px; border-radius: var(--r-pill); z-index: 50; box-shadow: var(--shadow-pop); display: flex; align-items: center; gap: 7px; }
+
+/* ---------- propozycje AI ---------- */
+.ai-entry { width: 100%; display: flex; align-items: center; gap: 12px; padding: 12px 14px; text-align: left; color: var(--text); font: inherit; cursor: pointer; }
+.ai-ico { width: 38px; height: 38px; border-radius: var(--r-md); display: grid; place-items: center; flex-shrink: 0; background: var(--ai-wash); color: var(--src-ai); }
+.ai-count { background: var(--ai-wash); color: var(--src-ai); border: 1px solid var(--src-ai-bd); font-size: 13px; font-weight: 700; padding: 3px 10px; border-radius: var(--r-pill); }
+.ai-note { background: var(--ai-wash); border: 1px solid var(--src-ai-bd); border-radius: var(--r-md); padding: 14px; }
+.ai-note-head { display: flex; align-items: center; gap: 7px; font-size: 13.5px; font-weight: 700; color: var(--src-ai); }
+
+.prop-song { display: flex; align-items: center; gap: 11px; width: 100%; min-height: 48px; padding: 0; background: none; border: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.prop-row { display: flex; align-items: stretch; border-top: 1px solid var(--border); }
+.prop-toggle { flex: 1; min-width: 0; display: flex; align-items: flex-start; gap: 12px; padding: 12px 0; min-height: 56px; background: none; border: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.prop-box { width: 28px; height: 28px; border-radius: 9px; border: 2px solid var(--accent); background: var(--accent); color: var(--accent-contrast); display: grid; place-items: center; flex-shrink: 0; }
+.prop-what { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 28px; font-size: 14.5px; font-weight: 600; }
+.prop-why { display: block; margin-top: 5px; font-size: 14.5px; line-height: 1.45; color: var(--text-2); }
+.prop-row.off .prop-box { background: transparent; border-color: var(--border-strong); }
+.prop-row.off .prop-what, .prop-row.off .prop-why { opacity: 0.5; }
+.prop-info { width: 48px; flex-shrink: 0; display: grid; place-items: center; background: none; border: none; color: var(--text-3); cursor: pointer; }
+.tag-about { font-size: 13px; line-height: 1.45; color: var(--text-3); margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+
+.undo-toast {
+  position: fixed; left: 12px; right: 12px; margin: 0 auto; width: max-content; max-width: calc(100vw - 24px);
+  bottom: calc(18px + env(safe-area-inset-bottom)); z-index: 50;
+  display: flex; align-items: center; gap: 10px; padding: 4px 4px 4px 18px; border-radius: var(--r-pill);
+  background: var(--text); color: var(--bg); font-size: 14px; font-weight: 600; box-shadow: var(--shadow-pop);
+  animation: fin .2s ease;
+}
+.undo-toast button { display: inline-flex; align-items: center; gap: 7px; min-height: 48px; padding: 0 16px; border: none; border-radius: var(--r-pill); background: color-mix(in oklch, var(--bg) 14%, transparent); color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
 
 /* Baner „nowa wersja" — dyskretna pastylka na dole, nad TabBarem; pod sheetami (z<40). */
 .update-banner {

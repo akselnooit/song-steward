@@ -1,10 +1,11 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { ChevronLeft, Tag, Pencil, History, Bookmark, Check, Calendar, ChevronRight, ChevronDown, User, Undo2, X } from 'lucide-react'
+import { ChevronLeft, Tag, Pencil, History, Bookmark, Check, Calendar, ChevronRight, ChevronDown, User, Undo2, X, Sparkles } from 'lucide-react'
 import { TagPill, CatBlock, Sheet } from './ui'
+import { TagInfoSheet } from './TagInfo'
 import { useSongOverlay } from '../contexts/SongOverlayContext'
-import { useSongDetail, useSongHistory, useAddSongTag, useRemoveSongTag, useRestoreTag } from '../lib/queries'
+import { useSongDetail, useSongHistory, useAddSongTag, useRemoveSongTag, useRestoreTag, useDecideProposals } from '../lib/queries'
 import { useTagCategories, useTags, useService, useServices, useAddServiceSong, useMarkSongSung, useServiceSongs, useTodayServiceSongIds } from '../lib/queries'
 import { useLocationFilter } from '../hooks/useLocationFilter'
 import { useWakeLock } from '../hooks/useWakeLock'
@@ -37,6 +38,7 @@ export function SongOverlay() {
   useWakeLock(!!songId)
   const removeSongTag = useRemoveSongTag()
   const restoreSongTag = useRestoreTag()
+  const decideProposals = useDecideProposals()
   const addServiceSong = useAddServiceSong()
   const markSongSung = useMarkSongSung()
   const todaySongs = useTodayServiceSongIds()
@@ -50,6 +52,7 @@ export function SongOverlay() {
   const [photoFull, setPhotoFull] = useState(false)
   const [tagSheetOpen, setTagSheetOpen] = useState(false)
   const [openTagCatId, setOpenTagCatId] = useState<string | null>(null)
+  const [infoTagId, setInfoTagId] = useState<string | null>(null)
   const sheetRef = useRef<HTMLDivElement>(null)
   const sheetBodyRef = useRef<HTMLDivElement>(null)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -74,7 +77,7 @@ export function SongOverlay() {
   const { data: selectedServiceSongs = [] } = useServiceSongs(selectedService?.id ?? null)
 
   // Nowa pieśń → reset do najbliższego; zmiana celu → reset potwierdzeń/komunikatów.
-  useEffect(() => { setSelectedServiceId(null); setConfirmSung(false); setToast(null); setTagSheetOpen(false); setOpenTagCatId(null); setServiceSheetOpen(false) }, [songId])
+  useEffect(() => { setSelectedServiceId(null); setConfirmSung(false); setToast(null); setTagSheetOpen(false); setOpenTagCatId(null); setInfoTagId(null); setServiceSheetOpen(false) }, [songId])
   useEffect(() => { setToast(null) }, [selectedServiceId])
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current) }, [])
 
@@ -147,12 +150,21 @@ export function SongOverlay() {
     setTimeout(() => setShakeTagId(null), 320)
   }
 
+  const decideProposal = (tagId: string, accept: boolean) => {
+    const proposal = currentTags.get(tagId)?.proposal
+    if (!proposal) return
+    decideProposals.mutate({ decisions: [{ id: proposal.id, song_id: song.id, tag_id: tagId, action: proposal.action, accept }] })
+  }
+
   const handleTagToggle = (tagId: string, categoryId: string) => {
     const cat = tagCategories.find(c => c.id === categoryId)
     const locked = !cat?.user_editable
     if (locked) { shake(tagId, true); return }
     const existing = currentTags.get(tagId)
-    if (existing?.pending_removal) {
+    // Kliknięcie w zmianę od AI ją odrzuca: dodany tag znika, a zabrany wraca.
+    if (existing?.proposal) {
+      decideProposal(tagId, false)
+    } else if (existing?.pending_removal) {
       restoreSongTag.mutate({ song_id: song.id, tag_id: tagId })
     } else if (existing) {
       removeSongTag.mutate({ song_id: song.id, tag_id: tagId, source: existing.source })
@@ -217,6 +229,8 @@ export function SongOverlay() {
   }
 
   const selectedTags = song.song_tags.filter(st => !st.pending_removal)
+  // Zabrane przez AI już nie działają, ale do decyzji widać, że były.
+  const removedByAi = song.song_tags.filter(st => st.pending_removal && st.proposal)
 
   return createPortal(
     <>
@@ -305,17 +319,18 @@ export function SongOverlay() {
           )}
 
           {/* selected tags summary */}
-          {selectedTags.length > 0 && (
+          {selectedTags.length + removedByAi.length > 0 && (
             <div style={{ marginTop: 18 }}>
               <div className="t-label" style={{ display: 'flex', alignItems: 'center', gap: 7, marginBottom: 10 }}>
                 <Tag size={14} strokeWidth={1.7} /> Wybrane tagi · {selectedTags.length}
               </div>
               <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                {selectedTags.map(st => (
-                  <span key={st.tag_id} className={`tag src-${st.source}`} style={{ cursor: 'default' }}>
-                    <span className="dot" />
+                {[...selectedTags, ...removedByAi].map(st => (
+                  <button key={st.tag_id} className={`tag ${st.pending_removal ? 'ai-out' : `src-${st.source}`}`}
+                    onClick={() => setInfoTagId(st.tag_id)}>
+                    {st.proposal ? <Sparkles size={12} strokeWidth={2} /> : <span className="dot" />}
                     {st.tag.name}
-                  </span>
+                  </button>
                 ))}
               </div>
             </div>
@@ -468,6 +483,10 @@ export function SongOverlay() {
           </div>
         )}
       </div>
+
+      <TagInfoSheet tagId={infoTagId} proposal={infoTagId ? currentTags.get(infoTagId)?.proposal : null}
+        onClose={() => setInfoTagId(null)}
+        onDecide={accept => { decideProposal(infoTagId!, accept); setInfoTagId(null) }} />
 
       {/* zdjęcie autora na cały ekran */}
       {photoFull && song.author_image && (

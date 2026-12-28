@@ -82,6 +82,8 @@ export interface SongWithCollection extends Song {
 
 interface SongTagWithTag extends SongTag {
   tag: Tag
+  /** Otwarta propozycja AI stojąca za tym wierszem. */
+  proposal?: { id: string; action: 'add' | 'remove'; reason: string } | null
 }
 
 export interface SongDetail extends SongWithCollection {

@@ -1,6 +1,6 @@
 import { useState, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Settings, Filter, Plus, User, CalendarDays, ArrowRight, History, BarChart2 } from 'lucide-react'
+import { Settings, Filter, Plus, User, CalendarDays, ArrowRight, History, BarChart2, Sparkles } from 'lucide-react'
 import { LocationChip } from '../components/ui'
 import { WaveformIcon } from '../components/WaveformIcon'
 import { NewServiceSheet } from '../components/NewServiceSheet'
@@ -8,7 +8,7 @@ import { useCurrentUser } from '../hooks/useCurrentUser'
 import { useLocationFilter } from '../hooks/useLocationFilter'
 import { useSongOverlay } from '../contexts/SongOverlayContext'
 import { collectionClass } from '../lib/utils'
-import { useServices, useServiceSongCounts, usePendingTags, useLocations, useTopSung } from '../lib/queries'
+import { useServices, useServiceSongCounts, usePendingTags, useProposalCount, useLocations, useTopSung } from '../lib/queries'
 import type { ServiceWithRefs } from '../lib/types'
 import {
   compareServices, formatDatePL, formatTimePL, relativeDayPL, shortDatePL, todayStr,
@@ -114,6 +114,7 @@ export function Dashboard() {
 
   const { data: services = [] } = useServices(locationId)
   const { data: pendingTags = [] } = usePendingTags()
+  const proposalCount = useProposalCount()
   const { data: locations = [] } = useLocations()
   const { data: topSung = [] } = useTopSung(locationId)
 
@@ -226,6 +227,17 @@ export function Dashboard() {
               {pendingCount}
             </span>
           </div>
+        )}
+
+        {proposalCount > 0 && (
+          <button className="card ai-entry" style={{ marginTop: 12 }} onClick={() => navigate('/tag-proposals')}>
+            <span className="ai-ico"><Sparkles size={18} strokeWidth={1.8} /></span>
+            <span style={{ flex: 1 }}>
+              <span style={{ display: 'block', fontWeight: 600, fontSize: 14 }}>Propozycje AI</span>
+              <span className="count-line">Zmiany w tagach do przejrzenia</span>
+            </span>
+            <span className="ai-count">{proposalCount}</span>
+          </button>
         )}
 
         {/* new service button */}

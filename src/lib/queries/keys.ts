@@ -16,5 +16,7 @@ export const qk = {
   sungServiceSongs: () => ['sung-service-songs'] as const,
   topSung: (locationId?: string) => ['top-sung', locationId ?? 'all'] as const,
   pendingTags: () => ['pending-tags'] as const,
+  proposalSongs: () => ['tag-proposals', 'songs'] as const,
+  proposalCount: () => ['tag-proposals', 'count'] as const,
   users: () => ['users'] as const,
 }

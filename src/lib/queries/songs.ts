@@ -83,7 +83,7 @@ export function useSongDetail(songId: string | null) {
         .select(`
           id, collection_id, number, title, author, author_image, original_key, minor,
           collection:collections(id, name, short_name),
-          song_tags(tag_id, source, pending_removal, tag:tags(id, name, category_id, description))
+          song_tags(tag_id, source, pending_removal, tag:tags(id, name, category_id, description), proposal:tag_proposals(id, action, reason))
         `)
         .eq('id', songId!)
         .single()

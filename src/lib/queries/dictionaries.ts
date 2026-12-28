@@ -158,14 +158,14 @@ export function useAddTag() {
   })
 }
 
-/** Nazwa tagu siedzi też w szczegółach pieśni (`['song', id]`) i w kolejce
+/** Nazwa i opis. Nazwa tagu siedzi też w szczegółach pieśni (`['song', id]`) i w kolejce
  *  moderacji — obie kopie muszą pójść za zmianą, inaczej stara nazwa zostaje
  *  na ekranie pieśni aż do odświeżenia aplikacji. */
 export function useRenameTag() {
   const qc = useQueryClient()
   return useMutation({
-    mutationFn: async ({ id, name }: { id: string; name: string }) => {
-      const { error } = await db.from('tags').update({ name }).eq('id', id)
+    mutationFn: async ({ id, name, description }: { id: string; name: string; description: string | null }) => {
+      const { error } = await db.from('tags').update({ name, description }).eq('id', id)
       if (error) throw error
     },
     onSuccess: () => {

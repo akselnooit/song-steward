@@ -18,6 +18,7 @@ export function usePendingTags() {
         .from('song_tags')
         .select('song_id, tag_id, source, pending_removal, song:songs(id, number, title, collection:collections(short_name)), tag:tags(id, name)')
         .or('source.eq.user,pending_removal.eq.true')
+        .is('proposal_id', null)   // zmiany proponowane przez AI mają własny ekran
         .order('song_id')
       if (error) throw error
       return data as unknown as PendingTagEntry[]

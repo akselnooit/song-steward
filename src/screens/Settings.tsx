@@ -16,7 +16,7 @@ import {
   useAddLocation, useRenameLocation, useDeleteLocation,
   useAddServiceCategory, useRenameServiceCategory, useDeleteServiceCategory,
   useAddWorshipLeader, useRenameWorshipLeader, useDeleteWorshipLeader,
-  useAddTag, useRenameTag, useDeleteTag, useUsers, useServices, useAllSongsForSearch,
+  useAddTag, useRenameTag, useDeleteTag, useUsers, useServices, useAllSongsForSearch, useProposalCount,
 } from '../lib/queries'
 
 // ── DictEditor Sheet ─────────────────────────────────────────────
@@ -37,7 +37,7 @@ const DICTS: DictConfig[] = [
   { key: 'worship_leaders',   label: 'Prowadzący muzykę',    icon: <User size={17} strokeWidth={1.7} />,    sub: 'Powiązani z kontami' },
   { key: 'collections',       label: 'Zbiory pieśni',        icon: <Music size={17} strokeWidth={1.7} />,   sub: 'Śpiewniki i skróty', readonly: true },
   { key: 'tag_categories',    label: 'Kategorie tagów',      icon: <Tag size={17} strokeWidth={1.7} />,     sub: 'Z flagą edytowalności', readonly: true },
-  { key: 'tags',              label: 'Tagi',                 icon: <Bookmark size={17} strokeWidth={1.7} />,sub: 'Wszystkie etykiety' },
+  { key: 'tags',              label: 'Tagi',                 icon: <Bookmark size={17} strokeWidth={1.7} />,sub: 'Nazwy i opisy' },
 ]
 
 const nabozenstw = (n: number) =>
@@ -107,6 +107,7 @@ function DictEditorSheet({ dict, open, onClose }: { dict: DictConfig; open: bool
   // konwencję reszty zestawu).
   const [editId, setEditId] = useState<string | null>(null)
   const [editDraft, setEditDraft] = useState('')
+  const [editAbout, setEditAbout] = useState('')
   const [editError, setEditError] = useState<string | null>(null)
   const [deleteId, setDeleteId] = useState<string | null>(null)
   const [addError, setAddError] = useState<string | null>(null)
@@ -115,7 +116,7 @@ function DictEditorSheet({ dict, open, onClose }: { dict: DictConfig; open: bool
   // inaczej otwarty wiersz „zostaje" na pozycji, której już nie widać.
   useEffect(() => { setEditId(null); setEditError(null); setDeleteId(null); setAddError(null) }, [dict.key, tagCatId])
 
-  const items: { id: string; name: string; sub?: string }[] = (() => {
+  const items: { id: string; name: string; sub?: string; description?: string | null }[] = (() => {
     switch (dict.key) {
       case 'locations': return locations
       case 'service_categories': return svcCats
@@ -157,7 +158,8 @@ function DictEditorSheet({ dict, open, onClose }: { dict: DictConfig; open: bool
     }
   }
 
-  const startEdit = (id: string, name: string) => {
+  const startEdit = (id: string, name: string, description?: string | null) => {
+    setEditAbout(description ?? '')
     setDeleteId(null)
     setEditId(id)
     setEditDraft(name)
@@ -192,7 +194,7 @@ function DictEditorSheet({ dict, open, onClose }: { dict: DictConfig; open: bool
       case 'locations': renLoc.mutate({ id, name }, { onError }); break
       case 'service_categories': renCat.mutate({ id, name }, { onError }); break
       case 'worship_leaders': renLeader.mutate({ id, name }, { onError }); break
-      case 'tags': renTag.mutate({ id, name }, { onError }); break
+      case 'tags': renTag.mutate({ id, name, description: editAbout.trim() || null }, { onError }); break
     }
   }
 
@@ -261,6 +263,12 @@ function DictEditorSheet({ dict, open, onClose }: { dict: DictConfig; open: bool
                       <X size={15} strokeWidth={1.7} />
                     </button>
                   </div>
+                  {dict.key === 'tags' && (
+                    <textarea className="field" aria-label="Opis tagu" rows={6} value={editAbout}
+                      placeholder="Kiedy używać tego tagu, a kiedy nie"
+                      onChange={e => setEditAbout(e.target.value)}
+                      style={{ marginTop: 10, padding: '11px 12px', lineHeight: 1.5, resize: 'none', display: 'block' }} />
+                  )}
                   {editError && (
                     <div style={{ fontSize: 12, color: 'var(--danger)', marginTop: 6 }}>{editError}</div>
                   )}
@@ -269,6 +277,7 @@ function DictEditorSheet({ dict, open, onClose }: { dict: DictConfig; open: bool
                 <>
                   <div style={{ flex: 1, minWidth: 0 }}>
                     <div style={{ fontSize: 14.5, fontWeight: 500, color: 'var(--text)' }}>{it.name}</div>
+                    {it.description && <div className="tag-about">{it.description}</div>}
                     {it.sub && (
                       <div style={{ fontSize: 12, color: 'var(--text-3)', marginTop: 2, display: 'flex', alignItems: 'center', gap: 4 }}>
                         {dict.key === 'worship_leaders' && it.sub !== 'Gość — brak konta' && <KeyRound size={11} strokeWidth={1.7} />}
@@ -279,8 +288,8 @@ function DictEditorSheet({ dict, open, onClose }: { dict: DictConfig; open: bool
                   </div>
                   {!dict.readonly && (
                     <>
-                      <button className="mini-btn" aria-label={`Zmień nazwę: ${it.name}`}
-                        onClick={() => startEdit(it.id, it.name)}>
+                      <button className="mini-btn" aria-label={`${dict.key === 'tags' ? 'Zmień nazwę i opis' : 'Zmień nazwę'}: ${it.name}`}
+                        onClick={() => startEdit(it.id, it.name, it.description)}>
                         <Pencil size={14} strokeWidth={1.8} />
                       </button>
                       <button className="mini-btn" aria-label={`Usuń: ${it.name}`}
@@ -480,6 +489,7 @@ export function Settings() {
   const [theme, setTheme] = useTheme()
   const [locationId, setLocationId] = useLocationFilter()
   const { data: pendingTags = [] } = usePendingTags()
+  const proposalCount = useProposalCount()
   const { data: locations = [] } = useLocations()
 
   const pendingCount = pendingTags.length
@@ -527,6 +537,18 @@ export function Settings() {
               )}
               <ChevronRight size={16} strokeWidth={1.7} style={{ color: 'var(--text-3)' }} />
             </div>
+
+            {proposalCount > 0 && (
+              <button className="card ai-entry" style={{ marginBottom: 14 }} onClick={() => navigate('/tag-proposals')}>
+                <span className="ai-ico"><Sparkles size={19} strokeWidth={1.8} /></span>
+                <span style={{ flex: 1 }}>
+                  <span style={{ display: 'block', fontWeight: 600, fontSize: 15 }}>Propozycje AI</span>
+                  <span className="count-line">Zmiany w tagach do przejrzenia</span>
+                </span>
+                <span className="ai-count">{proposalCount}</span>
+                <ChevronRight size={16} strokeWidth={1.7} style={{ color: 'var(--text-3)' }} />
+              </button>
+            )}
 
             {/* users — tylko administrator */}
             {user?.isAdmin && (

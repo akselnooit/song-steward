@@ -101,7 +101,7 @@ PostgREST pagination: max 1000 rows per query. For full table exports use `.rang
 ### Tag source colors
 - `confirmed` → blue (original data from SongTreasures)
 - `user` → amber (added via app UI)
-- `ai` → purple (AI-assigned — displayed, but nothing creates them yet)
+- `ai` → purple to pink gradient (AI proposal in effect, waiting for a decision in `/tag-proposals`; kept apart from user moderation by `song_tags.proposal_id`)
 
 These colors are fixed regardless of theme/accent. Tag edits in the UI go through moderation:
 - adding a tag → new row with `source: 'user'`

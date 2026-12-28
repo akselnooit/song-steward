@@ -315,6 +315,40 @@ test('dane: zapis, błąd unikalności i funkcja statystyk działają przez Post
   assert.equal((await browser.post('/rest/v1/rpc/get_top_sung', { p_limit: 5 })).status, 200)
 })
 
+test('propozycje AI: działają od razu, a decyzja i cofnięcie zmieniają tagi', async () => {
+  const { browser } = await admin()
+  const one = { prefer: 'return=representation', accept: 'application/vnd.pgrst.object+json' }
+  const add = async (table: string, row: object) => (await browser.call('POST', `/rest/v1/${table}`, row, one)).data.id as string
+  const mark = Date.now()
+  const collection = await add('collections', { name: `Zbiór ${mark}`, short_name: 'T' })
+  const song = await add('songs', { collection_id: collection, number: 1, title: 'Pieśń' })
+  const category = await add('tag_categories', { name: `Kategoria ${mark}` })
+  const [fresh, old] = [await add('tags', { name: `Nowy ${mark}`, category_id: category }), await add('tags', { name: `Dawny ${mark}`, category_id: category })]
+  await browser.post('/rest/v1/song_tags', { song_id: song, tag_id: old })
+
+  const propose = async (tag: string, action: string) =>
+    (await browser.post('/rest/v1/rpc/propose_tag_change', { p_song_id: song, p_tag_id: tag, p_action: action, p_reason: 'Powód' })).data
+  const rows = async () => (await browser.call('GET', `/rest/v1/song_tags?song_id=eq.${song}&select=tag_id,source,pending_removal&order=source`)).data
+  const ids = [await propose(fresh, 'add'), await propose(old, 'remove')]
+  const waiting = [{ tag_id: fresh, source: 'ai', pending_removal: false }, { tag_id: old, source: 'confirmed', pending_removal: true }]
+  assert.deepEqual(await rows(), waiting)
+  assert.equal(await propose(fresh, 'add'), null)
+
+  // Te same zapytania co w aplikacji: lista do przejrzenia i kolejka moderacji bez zmian od AI.
+  const list = await browser.call('GET', `/rest/v1/songs?id=eq.${song}&tag_proposals.accepted=is.null&select=id,song_tags(tag_id,proposal_id,tag:tags(id,name)),tag_proposals!inner(id,action,reason,tag:tags(id,name))`)
+  assert.equal(list.data[0].tag_proposals.length, 2)
+  const queue = await browser.call('GET', `/rest/v1/song_tags?song_id=eq.${song}&or=(source.eq.user,pending_removal.eq.true)&proposal_id=is.null`)
+  assert.deepEqual(queue.data, [])
+
+  await browser.post('/rest/v1/rpc/decide_tag_proposals', { p_accept: ids, p_reject: [] })
+  assert.deepEqual(await rows(), [{ tag_id: fresh, source: 'confirmed', pending_removal: false }])
+  await browser.post('/rest/v1/rpc/reopen_tag_proposals', { p_ids: ids })
+  assert.deepEqual(await rows(), waiting)
+  await browser.post('/rest/v1/rpc/decide_tag_proposals', { p_accept: [], p_reject: ids })
+  assert.deepEqual(await rows(), [{ tag_id: old, source: 'confirmed', pending_removal: false }])
+  assert.equal(await propose(fresh, 'add'), null)   // odrzuconej nie proponuje drugi raz
+})
+
 // ── Prośby o dostęp ──────────────────────────────────────────────
 
 async function adminWithTelegram() {

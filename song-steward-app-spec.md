@@ -88,12 +88,23 @@ song_id UUID → songs ON DELETE CASCADE,
 tag_id  UUID → tags  ON DELETE CASCADE,
 source TEXT NOT NULL DEFAULT 'confirmed' CHECK (source IN ('confirmed','user','ai')),
 pending_removal BOOLEAN NOT NULL DEFAULT false,
+proposal_id UUID → tag_proposals ON DELETE SET NULL,   -- otwarta propozycja AI za tym wierszem
 PRIMARY KEY (song_id, tag_id)
 ```
 - `confirmed` — zatwierdzone (niebieskie)
 - `user` — dodane w aplikacji, czeka na moderację (bursztynowe)
-- `ai` — przypisane przez AI (fioletowe); aplikacja tylko je wyświetla, nic ich dziś nie tworzy
+- `ai` — zaproponowane przez AI, czeka na decyzję (fiolet z przejściem w róż)
 - `pending_removal = true` — ktoś zgłosił usunięcie zatwierdzonego tagu, czeka na moderację
+
+### `tag_proposals` — Propozycje AI
+```sql
+id UUID PK, song_id UUID → songs, tag_id UUID → tags,
+action TEXT CHECK (action IN ('add','remove')),
+reason TEXT NOT NULL,                 -- dlaczego, jednym zdaniem
+created_at TIMESTAMPTZ, decided_at TIMESTAMPTZ,
+accepted BOOLEAN                      -- NULL = czeka na decyzję
+```
+Propozycja działa od razu: `add` wstawia tag ze źródłem `ai`, a `remove` ustawia `pending_removal`. Odrzuconej AI nie proponuje drugi raz.
 
 ### `locations`, `service_categories` — Słowniki
 ```sql
@@ -133,6 +144,7 @@ added_at TIMESTAMPTZ
 
 ### Funkcje RPC (`03_rpc.sql`)
 - `get_top_sung(p_location_id, p_leader_id, p_months, p_tag_ids_include, p_tag_ids_exclude, p_limit)` — najczęściej śpiewane; tagi include = AND, exclude = NOT. Używana na pulpicie (tylko z `p_location_id`).
+- `propose_tag_change(pieśń, tag, 'add'|'remove', powód)` — zapisuje i stosuje propozycję AI; `decide_tag_proposals(przyjęte[], odrzucone[])` — jedna decyzja o wielu; `reopen_tag_proposals(id[])` — „Cofnij”.
 - `get_never_sung(...)` — te same parametry; obecnie **nieużywana** przez aplikację.
 
 ---
@@ -185,7 +197,7 @@ song-steward/
 
 ### 5.0 Nawigacja i elementy wspólne
 
-- Trasy: `/login` (publiczna); za logowaniem: `/` (Pulpit), `/songs`, `/services`, `/live/:id`, `/settings`, `/moderation`. Stara trasa `/search` przekierowuje na `/songs`.
+- Trasy: `/login` (publiczna); za logowaniem: `/` (Pulpit), `/songs`, `/services`, `/live/:id`, `/settings`, `/moderation`, `/tag-proposals`. Stara trasa `/search` przekierowuje na `/songs`.
 - Dolny pasek zakładek: **Pulpit**, **Pieśni**, **Nabożeństwa**. Ekrany Live, Ustawienia i Moderacja są bez paska.
 - **Globalny filtr lokalizacji** (`localStorage['ss_location_id']`) — jedno źródło prawdy dla całej aplikacji, synchronizowane między kartami. Chip lokalizacji: bez filtra = ikona pinezki, z filtrem = chip z nazwą; tap → Ustawienia → Preferencje.
 - **SongOverlay** — globalny arkusz z podglądem pieśni, otwierany z każdej listy (nigdy osobna strona `/songs/:id`); patrz §5.6.
@@ -238,12 +250,21 @@ song-steward/
 - Dodanie: ✓ → `source = 'confirmed'`, ✗ → usunięcie wiersza.
 - Usunięcie: ✓ → usunięcie wiersza, ↺ „Przywróć” → `pending_removal = false`.
 - „Zatwierdź wszystko (N)”. Dostęp ma każdy zalogowany.
+- Zmian proponowanych przez AI tu nie ma, mają własny ekran.
+
+### 5.5a Propozycje AI (`/tag-proposals`)
+
+- Wejście z pulpitu i z Ustawień, widoczne tylko, gdy coś czeka.
+- Karta pieśni: zbiór, numer, tytuł, autor, obecne tagi i propozycje, każda z powodem. Wszystko jest wstępnie zaznaczone; dotknięcie odznacza, a przycisk mówi, co się stanie („Zatwierdź 3, odrzuć 1”).
+- Pasek tagów zawęża przegląd do jednego tagu, wtedy decyzja dotyczy tylko jego. „Zatwierdź wszystkie” działa na to, co widać. Ostatnią decyzję można cofnąć.
+- Do czasu decyzji propozycje działają w filtrach, a w podglądzie pieśni mają kolor AI.
 
 ### 5.6 SongOverlay
 
 - Zdjęcie autora (tap = pełny ekran), zbiór, numer, tytuł, autor, tonacja.
 - „Poprzednia” i „Następna” na pasku pod treścią, po liście, z której otwarto pieśń; zamknięcie: Esc, tło, przeciągnięcie w dół albo zmiana ekranu.
 - Karta nabożeństwa („Najbliższe nabożeństwo” / „Nabożeństwo”) z przyciskami „Zaplanuj” i „Zaśpiewana”; przy kilku nadchodzących — „Wybierz nabożeństwo”.
+- Dotknięcie tagu pokazuje jego opis, a przy propozycji AI także powód i przyciski „Odrzuć” i „Zatwierdź”.
 - **„Edytuj tagi”**: dodanie tworzy tag `source = 'user'`; usunięcie tagu `user` kasuje go od razu; usunięcie tagu `confirmed`/`ai` tylko zgłasza `pending_removal` (przekreślony, do moderacji). Kategorie tylko do odczytu trzęsą się przy tapnięciu.
 - **„Otwórz w Song Treasures”** — link `https://songtreasures.app/songs/<zbiór>/<numer>`.
 - **„Historia śpiewania”** — do 20 ostatnich zaśpiewań (w globalnej lokalizacji); tap otwiera to nabożeństwo.
