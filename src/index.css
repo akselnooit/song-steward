@@ -80,6 +80,14 @@ html, body, #root {
   background: var(--bg); color: var(--text); font-family: var(--font-body);
 }
 
+/* iOS 26 i nowsze: aplikacja z ekranu początkowego dostaje okno niższe od ekranu
+   o pasek z godziną i pod zakładkami zostaje pusty pas (WebKit 301108). Wyższe
+   `.app` nie pomaga, bo iOS ucina wszystko pod krawędzią okna. Pełne okno daje
+   dopiero strona wysoka jak ekran. Tam, gdzie górny margines wynosi 0 (karta
+   przeglądarki, komputer), to nadal zwykłe 100%, a `100lvh` pilnuje, żeby strona
+   nigdy nie była wyższa od ekranu. */
+html { min-height: min(100lvh, calc(100% + env(safe-area-inset-top))); }
+
 .app {
   position: fixed; inset: 0;
   background: var(--bg);
