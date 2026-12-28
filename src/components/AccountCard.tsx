@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { browserSupportsWebAuthn } from '@simplewebauthn/browser'
-import { KeyRound, Mail, ScanFace, Send, X } from 'lucide-react'
+import { KeyRound, ScanFace, Send, X } from 'lucide-react'
 import { Sheet } from './ui'
 import { TelegramWait, type TelegramRequest } from './TelegramWait'
 import { useCurrentUser } from '../hooks/useCurrentUser'
@@ -9,7 +9,6 @@ import { api, messageOf } from '../lib/api'
 import { addPasskey } from '../lib/signIn'
 
 interface Methods {
-  email: string | null
   telegram: { name: string | null } | null
   passkeys: { id: string; device: string; createdAt: string }[]
 }
@@ -26,7 +25,7 @@ export function AccountCard() {
   const { data } = useQuery({ queryKey: ['account'], queryFn: () => api<Methods>('account') })
   const { data: methods } = useQuery({
     queryKey: ['login-methods'],
-    queryFn: () => api<{ telegram: boolean; email: boolean }>('login'),
+    queryFn: () => api<{ telegram: boolean }>('login'),
   })
 
   const run = async (work: () => Promise<unknown>) => {
@@ -69,8 +68,6 @@ export function AccountCard() {
             () => run(() => api(`account/passkey/${encodeURIComponent(p.id)}`, undefined, 'DELETE'))))}
           {data?.telegram && row('telegram', <Send size={17} strokeWidth={1.7} />, 'Telegram', data.telegram.name ?? 'Połączony',
             () => run(() => api('account/telegram', undefined, 'DELETE')))}
-          {data?.email && row('email', <Mail size={17} strokeWidth={1.7} />, data.email,
-            methods?.email ? 'Kod na e-mail' : 'Wysyłka kodów jest wyłączona')}
         </div>
       </div>
       {error && <p role="alert" style={{ color: 'var(--danger)', fontSize: 13, margin: '10px 0 0' }}>{error}</p>}

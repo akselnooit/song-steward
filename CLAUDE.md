@@ -3,7 +3,7 @@
 > Wklej ten plik do **korzenia repozytorium** nowego brancha. Claude Code czyta go automatycznie i traktuje jako stałe instrukcje projektu.
 
 ## Co budujemy
-Przebudowa aplikacji **Song Steward** — mobilna PWA dla prowadzących uwielbienie. Mobile-first, używana jedną ręką na scenie, często w półmroku. Cała aplikacja za logowaniem (klucz/Face ID, Telegram albo kod z maila; nowe konta zaprasza lub zatwierdza administrator). Jedna wspólna przestrzeń danych dla zespołu. **UI po polsku.**
+Przebudowa aplikacji **Song Steward** — mobilna PWA dla prowadzących uwielbienie. Mobile-first, używana jedną ręką na scenie, często w półmroku. Cała aplikacja za logowaniem (klucz/Face ID albo Telegram; nowe konta zaprasza lub zatwierdza administrator). Jedna wspólna przestrzeń danych dla zespołu. **UI po polsku.**
 
 ## Stack (ustalony — trzymaj się go)
 - **Vite + React + TypeScript**
@@ -64,7 +64,7 @@ Kolejność od najtańszego. Rób to, co ma sens dla danej zmiany, i **zawsze na
 3. UI — dev server w panelu Browser. Cała apka jest za logowaniem, więc bez zalogowanej sesji widać tylko ekran logowania.
 4. **Rzadko, tylko przy ważnych zmianach UI:** tymczasowa trasa poza `ProtectedRoute` (np. `/#/dev/nazwa`), która renderuje sam komponent na danych przykładowych — wtedy da się go obejrzeć i przeklikać bez logowania i bez dotykania produkcyjnych danych. Nie jest to domyślny tryb pracy: zakładaj taką trasę tylko wtedy, gdy zmiana jest istotna i inaczej nie do sprawdzenia, i **usuń ją po weryfikacji**, jeszcze przed pushem (chyba że użytkownik zdecyduje inaczej).
 
-**Nigdy nie loguj się na konto użytkownika** i nie proś o kod ani link z zaproszenia. Jeśli użytkownik zalogował sesję w panelu podglądu: czytaj i klikaj swobodnie, ale **nie twórz, nie zmieniaj i nie usuwaj danych produkcyjnych** bez wyraźnej zgody w tej rozmowie — to jedna wspólna baza zespołu, nie piaskownica.
+**Nigdy nie loguj się na konto użytkownika** i nie proś o link z zaproszenia. Jeśli użytkownik zalogował sesję w panelu podglądu: czytaj i klikaj swobodnie, ale **nie twórz, nie zmieniaj i nie usuwaj danych produkcyjnych** bez wyraźnej zgody w tej rozmowie — to jedna wspólna baza zespołu, nie piaskownica.
 
 ## Komendy
 - `npm run dev` — serwer deweloperski

@@ -159,7 +159,7 @@ song-steward/
 │       ├── types.ts          # Typy TypeScript (tabele + RPC)
 │       ├── schemas.ts        # Schematy zod
 │       └── queries/          # Zapytania i mutacje TanStack Query
-├── server/                   # Serwer: sesje, klucze, Telegram, e-mail, użytkownicy, migracje
+├── server/                   # Serwer: sesje, klucze, Telegram, użytkownicy, migracje
 ├── db/migrations/            # Schemat i migracje SQL (patrz §3)
 ├── deploy/                   # Pliki serwera domowego (compose, kopie, aktualizacje)
 ├── tests/                    # Testy serwera na prawdziwej bazie
@@ -260,13 +260,12 @@ song-steward/
 
 - Bez zgody administratora nikt nie wejdzie. Administrator tworzy osobę w Ustawieniach → Użytkownicy i wysyła jej jednorazowy link (`/#/invite/…`, 7 dni). Ten sam link odzyskuje utracony dostęp.
 - „Poproś o dostęp”: ktoś podaje imię i wybiera sposób logowania, a administrator dostaje w Telegramie przyciski „Zaakceptuj” i „Odrzuć” (to samo w Ustawieniach → Użytkownicy). Do decyzji konto niczego nie otwiera; po akceptacji urządzenie wchodzi samo. Najwyżej 10 próśb naraz, po 30 dniach wygasają.
-- Trzy sposoby: **klucz dostępu** (Face ID, odcisk palca, PIN), **Telegram** (potwierdzenie w bocie z numerem widocznym na ekranie), **6-cyfrowy kod z e-maila** (10 minut, 5 prób). Telegram i e-mail pokazują się tylko, gdy są skonfigurowane na serwerze.
-- Przy kodzie z e-maila odpowiedź jest zawsze taka sama, żeby nie zdradzać, kto ma konto. Ekran przypomina o folderze ze spamem.
+- Dwa sposoby: **klucz dostępu** (Face ID, odcisk palca, PIN), **Telegram** (potwierdzenie w bocie z numerem widocznym na ekranie). Telegram pokazuje się tylko, gdy jest skonfigurowany na serwerze.
 - Własne sposoby logowania: Ustawienia → Twoje konto. Ostatniego nie da się usunąć.
 
 ### 5.9 Użytkownicy (`/users`, tylko administrator)
 
-Zapraszanie, edycja (nazwa, e-mail, prowadzący), nowe zaproszenie, wylogowanie urządzeń, blokada (działa natychmiast) i usunięcie. Własnego konta administrator nie zablokuje ani nie usunie.
+Zapraszanie, edycja (nazwa, prowadzący), nowe zaproszenie, wylogowanie urządzeń, blokada (działa natychmiast) i usunięcie. Własnego konta administrator nie zablokuje ani nie usunie.
 
 ---
 

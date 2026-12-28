@@ -33,7 +33,7 @@ W panelu Tailscale wyłącz dla tej maszyny wygasanie klucza, inaczej aplikacja 
 
 ## Sekrety
 
-`./set-secret.sh telegram`, `./set-secret.sh email`, `./set-secret.sh google`, `./set-secret.sh supabase`. Wpisuje je właściciel, nigdy przez czat.
+`./set-secret.sh telegram`, `./set-secret.sh google`, `./set-secret.sh supabase`. Wpisuje je właściciel, nigdy przez czat.
 
 ## Kopie
 

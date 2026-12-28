@@ -5,7 +5,6 @@ import { qk } from './keys'
 export interface AppUser {
   id: string
   name: string
-  email: string | null
   isAdmin: boolean
   blocked: boolean
   /** Data prośby o dostęp; `null` = konto już przyjęte. */
@@ -19,7 +18,7 @@ export interface AppUser {
   leaderName: string | null
 }
 
-export interface UserInput { name: string; email: string | null; leaderId: string | null }
+export interface UserInput { name: string; leaderId: string | null }
 
 export function useUsers(enabled: boolean) {
   return useQuery({ queryKey: qk.users(), queryFn: () => api<AppUser[]>('users'), enabled, staleTime: 0 })

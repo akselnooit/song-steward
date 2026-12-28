@@ -14,12 +14,12 @@ function statusOf(u: AppUser): string {
   if (u.blocked) return 'Zablokowany'
   if (u.sessions > 0 && u.lastSeenAt) return `Ostatnio ${new Date(u.lastSeenAt).toLocaleDateString('pl-PL')}`
   if (u.inviteExpiresAt) return `Zaproszenie ważne do ${new Date(u.inviteExpiresAt).toLocaleDateString('pl-PL')}`
-  if (!u.telegram && !u.passkeys && !u.email) return 'Nie ma jak się zalogować, wyślij zaproszenie'
+  if (!u.telegram && !u.passkeys) return 'Nie ma jak się zalogować, wyślij zaproszenie'
   return 'Niezalogowany'
 }
 
 const methodsOf = (u: AppUser) => [
-  u.passkeys > 0 && 'klucz', u.telegram && 'Telegram', u.email && 'e-mail',
+  u.passkeys > 0 && 'klucz', u.telegram && 'Telegram',
 ].filter(Boolean).join(', ')
 
 /** Link jest pokazywany raz: w bazie zostaje tylko jego skrót. */
@@ -51,7 +51,6 @@ function InviteLink({ name, url }: { name: string; url: string }) {
 function UserSheet({ user, users, isSelf, onClose }: { user: AppUser | null; users: AppUser[]; isSelf: boolean; onClose: () => void }) {
   const { data: leaders = [] } = useWorshipLeaders()
   const [name, setName] = useState(user?.name ?? '')
-  const [email, setEmail] = useState(user?.email ?? '')
   const [leaderId, setLeaderId] = useState(user?.leaderId ?? null)
   const [inviteUrl, setInviteUrl] = useState<string | null>(null)
   const [created, setCreated] = useState(false)
@@ -77,7 +76,7 @@ function UserSheet({ user, users, isSelf, onClose }: { user: AppUser | null; use
   }
 
   const save = () => attempt(async () => {
-    const input = { name: name.trim(), email: email.trim() || null, leaderId }
+    const input = { name: name.trim(), leaderId }
     if (user) {
       await update.mutateAsync({ id: user.id, ...input })
       setSaved(true)
@@ -104,10 +103,6 @@ function UserSheet({ user, users, isSelf, onClose }: { user: AppUser | null; use
           <label className="t-label" htmlFor="user-name" style={{ display: 'block', marginBottom: 8 }}>Imię i nazwisko</label>
           <input id="user-name" className="field" value={name} maxLength={80} autoComplete="off"
             onChange={e => { setName(e.target.value); setSaved(false) }} style={{ marginBottom: 16, padding: '0 14px', height: 50 }} />
-
-          <label className="t-label" htmlFor="user-email" style={{ display: 'block', marginBottom: 8 }}>E-mail do kodów (niewymagany)</label>
-          <input id="user-email" className="field" type="email" value={email} maxLength={200} autoComplete="off" placeholder="ktos@zbor.pl"
-            onChange={e => { setEmail(e.target.value); setSaved(false) }} style={{ marginBottom: 16, padding: '0 14px', height: 50 }} />
 
           <div className="t-label" style={{ marginBottom: 8 }}>Prowadzący</div>
           <div className="pill-row" style={{ marginBottom: 6 }}>
@@ -200,7 +195,7 @@ export function Users() {
               <div key={u.id} className="card" style={{ padding: 14, marginBottom: 12, borderColor: 'var(--accent-bd)' }}>
                 <div style={{ fontWeight: 600, fontSize: 15 }}>{u.name}</div>
                 <div style={{ fontSize: 12.5, color: 'var(--text-3)', margin: '2px 0 12px' }}>
-                  {new Date(u.requestedAt!).toLocaleDateString('pl-PL')}, logowanie: {u.email ?? methodsOf(u)}
+                  {new Date(u.requestedAt!).toLocaleDateString('pl-PL')}, logowanie: {methodsOf(u)}
                 </div>
                 <div style={{ display: 'flex', gap: 8 }}>
                   <button className="btn btn-primary" style={{ flex: 1 }} disabled={decide.isPending} onClick={() => decide.mutate({ id: u.id, approve: true })}>Zaakceptuj</button>

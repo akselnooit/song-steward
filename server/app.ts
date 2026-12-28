@@ -5,10 +5,9 @@ import { bodyLimit } from 'hono/body-limit'
 import { secureHeaders } from 'hono/secure-headers'
 import { z } from 'zod'
 import { botName } from './bot.ts'
-import { config, emailReady, isSecure } from './config.ts'
+import { config, isSecure } from './config.ts'
 import { hashOf, isDuplicate, pool, transaction, type Db } from './db.ts'
 import { backupStatus, connectUrl, finishConnect } from './drive.ts'
-import { sendCode, verifyCode } from './email.ts'
 import { Refusal } from './errors.ts'
 import { consumeInvite, createInvite, invitedUser } from './invites.ts'
 import { loginOptions, registrationOptions, savePasskey, verifyLogin, verifyRegistration, verifyRequest } from './passkeys.ts'
@@ -67,26 +66,10 @@ app.get('/api/me', async c => {
   return c.json(state === 'pending' ? { user: null, pending: true } : { user: state, pending: false })
 })
 
-app.get('/api/login', c => c.json({ telegram: botName() !== null, email: emailReady }))
+app.get('/api/login', c => c.json({ telegram: botName() !== null }))
 
 app.post('/api/logout', async c => {
   await endSession(c)
-  return c.json({})
-})
-
-app.post('/api/login/email', async c => {
-  const { email } = await input(c, z.object({ email: z.string().trim().email().max(200) }))
-  return c.json(await sendCode(email))
-})
-
-app.post('/api/login/email/verify', async c => {
-  const { id, key, code } = await input(c, z.object({ id: z.string(), key: z.string(), code: z.string().max(12) }))
-  const owner = await verifyCode(id, key, code)
-  // Konto mogło powstać między wysłaniem kodu a jego wpisaniem.
-  const { rows } = await pool.query('SELECT id FROM auth.users WHERE email = $1', [owner.email])
-  const userId = owner.userId ?? rows[0]?.id
-  if (userId) await startSession(c, userId)
-  else await enterRequest(c, { name: owner.name!, email: owner.email })
   return c.json({})
 })
 
@@ -101,7 +84,7 @@ app.post('/api/login/passkey', async c => {
 app.post('/api/login/telegram', async c => c.json(await openRequest()))
 
 // ── Prośba o dostęp ──────────────────────────────────────────────
-// Te same trzy sposoby co przy logowaniu, tylko z imieniem. Kto ma już konto, po prostu się loguje.
+// Te same sposoby co przy logowaniu, tylko z imieniem. Kto ma już konto, po prostu się loguje.
 
 const withName = z.object({ name: personName })
 
@@ -124,12 +107,6 @@ async function requestedName(c: Context) {
 }
 
 app.post('/api/request/telegram', async c => c.json(await openRequest({ name: await requestedName(c) })))
-
-app.post('/api/request/email', async c => {
-  const name = await requestedName(c)
-  const { email } = await input(c, z.object({ email: z.string().trim().email().max(200) }))
-  return c.json(await sendCode(email, name))
-})
 
 app.post('/api/request/passkey/options', async c =>
   c.json(await registrationOptions({ id: crypto.randomUUID(), name: await requestedName(c) }, true)))
@@ -223,9 +200,8 @@ app.get('/api/account', async c => c.json(await loginMethods((await requireUser(
 
 /** Nikt nie odcina się sam: ostatniej metody logowania nie da się usunąć. */
 async function refuseLastMethod(userId: string) {
-  const { email, telegram, passkeys } = await loginMethods(userId)
-  const count = (email && emailReady ? 1 : 0) + (telegram ? 1 : 0) + passkeys.length
-  if (count < 2) throw new Refusal(409, 'To Twój jedyny sposób logowania. Najpierw dodaj drugi.')
+  const { telegram, passkeys } = await loginMethods(userId)
+  if ((telegram ? 1 : 0) + passkeys.length < 2) throw new Refusal(409, 'To Twój jedyny sposób logowania. Najpierw dodaj drugi.')
 }
 
 app.delete('/api/account/passkey/:id', async c => {
@@ -246,7 +222,6 @@ app.delete('/api/account/telegram', async c => {
 
 const userInput = z.object({
   name: z.string().trim().min(1).max(80),
-  email: z.string().trim().toLowerCase().email().max(200).nullable(),
   leaderId: z.string().uuid().nullable(),
 })
 const userId = (c: Context) => z.string().uuid().parse(c.req.param('id'))

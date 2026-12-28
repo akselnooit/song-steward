@@ -1,15 +1,11 @@
 import { backupKey } from './env.ts'
 import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
-import { after, before, beforeEach, mock, test } from 'node:test'
+import { after, before, beforeEach, test } from 'node:test'
 import { Decrypter } from 'age-encryption'
-import nodemailer from 'nodemailer'
 import { SoftwarePasskey } from './passkey.ts'
 
-// Poczta i Telegram są udawane; baza i PostgREST prawdziwe (tests/docker-compose.yml).
-const mails: { to: string; text: string }[] = []
-mock.method(nodemailer, 'createTransport', () => ({ sendMail: async (mail: { to: string; text: string }) => { mails.push(mail) } }))
-
+// Telegram i Google są udawane; baza i PostgREST prawdziwe (tests/docker-compose.yml).
 const telegramCalls: { method: string; body: any }[] = []
 const realFetch = globalThis.fetch
 globalThis.fetch = async (url, init) => {
@@ -79,7 +75,7 @@ async function join(browser: Browser, inviteUrl: string, passkey = new SoftwareP
 
 async function admin() {
   const browser = new Browser()
-  const id = await createUser({ name: 'Admin', email: null, leaderId: null }, true)
+  const id = await createUser({ name: 'Admin', leaderId: null }, true)
   await join(browser, await createInvite(id))
   return { browser, id }
 }
@@ -92,10 +88,8 @@ const press = (id: string, answer: 'yes' | 'no' | 'approve' | 'reject', from: nu
 
 before(connectBot)
 beforeEach(async () => {
-  mails.length = 0
   telegramCalls.length = 0
   await pool.query('DELETE FROM auth.users')
-  await pool.query('DELETE FROM auth.email_codes')
   await pool.query('DELETE FROM auth.telegram_requests')
   await pool.query('DELETE FROM auth.challenges')
 })
@@ -129,7 +123,7 @@ test('zapis z obcej strony jest odrzucany', async () => {
 })
 
 test('zaproszenie: klucz, sesja, jednorazowość, ponowne logowanie i wylogowanie', async () => {
-  const id = await createUser({ name: 'Edwin', email: null, leaderId: null })
+  const id = await createUser({ name: 'Edwin', leaderId: null })
   const url = await createInvite(id)
   const browser = new Browser()
   assert.equal((await browser.post('/api/invite', { invite: keyOf(url) })).data.name, 'Edwin')
@@ -154,7 +148,7 @@ test('klucz z podrobionej strony, z cudzym podpisem albo nieznany nie loguje', a
   const { data } = await browser.post('/api/account/passkey/options')
   assert.equal((await browser.post('/api/account/passkey', { response: new SoftwarePasskey('https://podrobka.test').register(data) })).status, 400)
 
-  const id = await createUser({ name: 'Edwin', email: null, leaderId: null })
+  const id = await createUser({ name: 'Edwin', leaderId: null })
   const { passkey } = await join(new Browser(), await createInvite(id))
   const thief = new SoftwarePasskey()
   thief.id = passkey.id
@@ -168,7 +162,7 @@ test('klucz z podrobionej strony, z cudzym podpisem albo nieznany nie loguje', a
 })
 
 test('Telegram: podpięcie z zaproszenia, logowanie, odmowa i obce konto', async () => {
-  const id = await createUser({ name: 'Edwin', email: null, leaderId: null })
+  const id = await createUser({ name: 'Edwin', leaderId: null })
   const browser = new Browser()
   const invite = keyOf(await createInvite(id))
   const link = (await browser.post('/api/account/telegram', { invite })).data
@@ -200,9 +194,9 @@ test('Telegram: podpięcie z zaproszenia, logowanie, odmowa i obce konto', async
 })
 
 test('Telegram: zajęte konto nie zużywa zaproszenia, a webhook wymaga sekretu', async () => {
-  const first = await createUser({ name: 'Edwin', email: null, leaderId: null })
+  const first = await createUser({ name: 'Edwin', leaderId: null })
   await pool.query(`UPDATE auth.users SET telegram_id = '7' WHERE id = $1`, [first])
-  const invite = keyOf(await createInvite(await createUser({ name: 'Ruben', email: null, leaderId: null })))
+  const invite = keyOf(await createInvite(await createUser({ name: 'Ruben', leaderId: null })))
   const browser = new Browser()
   const link = (await browser.post('/api/account/telegram', { invite })).data
   await press(link.id, 'yes', 7)
@@ -212,39 +206,12 @@ test('Telegram: zajęte konto nie zużywa zaproszenia, a webhook wymaga sekretu'
   assert.equal((await browser.call('POST', '/api/telegram', {}, { 'x-telegram-bot-api-secret-token': 'zly' })).status, 404)
 })
 
-test('e-mail: kod loguje raz, pomyłki są liczone, obcy adres nic nie zdradza', async () => {
-  await createUser({ name: 'Edwin', email: 'edwin@zbor.test', leaderId: null })
-  const browser = new Browser()
-  const request = (await browser.post('/api/login/email', { email: 'Edwin@Zbor.test' })).data
-  const code = /\d{6}/.exec(mails[0].text)![0]
-  const wrong = code === '000000' ? '111111' : '000000'
-  assert.equal((await browser.post('/api/login/email/verify', { ...request, code: wrong })).status, 400)
-  assert.equal((await browser.post('/api/login/email/verify', { ...request, key: 'inne-urzadzenie', code })).status, 400)
-  assert.equal((await browser.post('/api/login/email/verify', { ...request, code })).status, 200)
-  assert.equal((await browser.me()).name, 'Edwin')
-  assert.equal((await new Browser().post('/api/login/email/verify', { ...request, code })).status, 400)
-
-  const guess = (await browser.post('/api/login/email', { email: 'edwin@zbor.test' })).data
-  const second = /\d{6}/.exec(mails[1].text)![0]
-  const miss = second === '000000' ? '111111' : '000000'
-  for (let i = 0; i < 5; i++) await browser.post('/api/login/email/verify', { ...guess, code: miss })
-  assert.equal((await new Browser().post('/api/login/email/verify', { ...guess, code: second })).status, 400)
-
-  const unknown = await browser.post('/api/login/email', { email: 'obcy@zbor.test' })
-  assert.equal(unknown.status, 200)
-  assert.deepEqual(Object.keys(unknown.data), Object.keys(guess))
-  assert.equal(mails.length, 2)
-
-  for (let i = 0; i < 6; i++) await browser.post('/api/login/email', { email: 'edwin@zbor.test' })
-  assert.equal(mails.length, 5, 'najwyżej 5 maili na godzinę do jednej osoby')
-})
-
 test('zwykły użytkownik nie zarządza kontami', async () => {
-  const id = await createUser({ name: 'Edwin', email: null, leaderId: null })
-  const other = await createUser({ name: 'Ruben', email: null, leaderId: null })
+  const id = await createUser({ name: 'Edwin', leaderId: null })
+  const other = await createUser({ name: 'Ruben', leaderId: null })
   const browser = new Browser()
   await join(browser, await createInvite(id))
-  const input = { name: 'X', email: null, leaderId: null }
+  const input = { name: 'X', leaderId: null }
   for (const [method, path, body] of [
     ['GET', '/api/users'], ['POST', '/api/users', input], ['PUT', `/api/users/${other}`, input],
     ['POST', `/api/users/${other}/invite`, {}], ['POST', `/api/users/${other}/block`, { blocked: true }],
@@ -258,10 +225,9 @@ test('administrator: zaproszenie, blokada odcina od razu, odblokowanie, usunięc
   const { browser: boss, id: bossId } = await admin()
   const { data: leader } = await boss.call('POST', '/rest/v1/worship_leaders?select=id', { name: `Prowadzący ${Date.now()}` },
     { prefer: 'return=representation', accept: 'application/vnd.pgrst.object+json' })
-  const created = await boss.post('/api/users', { name: 'Edwin', email: 'EDWIN@zbor.test', leaderId: leader.id })
+  const created = await boss.post('/api/users', { name: 'Edwin', leaderId: leader.id })
   assert.equal(created.status, 200)
-  assert.equal((await boss.post('/api/users', { name: 'Inny', email: 'edwin@zbor.test', leaderId: null })).status, 409)
-  assert.equal((await boss.post('/api/users', { name: 'Inny', email: null, leaderId: leader.id })).status, 409)
+  assert.equal((await boss.post('/api/users', { name: 'Inny', leaderId: leader.id })).status, 409)
 
   const edwin = new Browser()
   await join(edwin, created.data.inviteUrl)
@@ -364,7 +330,7 @@ test('prośba: odrzucenie usuwa konto, a czekający nie zaakceptuje sam siebie',
   assert.equal((await boss.post(`/api/users/${id}/decide`, { approve: true })).status, 409)
 })
 
-test('prośba przez Telegram i e-mail; kto ma konto, po prostu się loguje', async () => {
+test('prośba przez Telegram; kto ma konto, po prostu się loguje', async () => {
   await adminWithTelegram()
   const viaTelegram = async () => {
     const browser = new Browser()
@@ -379,15 +345,6 @@ test('prośba przez Telegram i e-mail; kto ma konto, po prostu się loguje', asy
   await press(await pendingId('Ola Telegram'), 'approve', 1)
   assert.ok(telegramCalls.some(c => c.method === 'sendMessage' && c.body.chat_id === 5 && c.body.text.includes('dostęp')))
   assert.equal((await (await viaTelegram()).me()).name, 'Ola Telegram')
-
-  const ewa = new Browser()
-  const request = (await ewa.post('/api/request/email', { name: 'Ewa Mailowa', email: 'ewa@zbor.test' })).data
-  assert.equal((await ewa.call('GET', '/api/me')).data.pending, false, 'konto powstaje dopiero po potwierdzeniu adresu')
-  await ewa.post('/api/login/email/verify', { ...request, code: /\d{6}/.exec(mails.at(-1)!.text)![0] })
-  assert.equal((await ewa.call('GET', '/api/me')).data.pending, true)
-  await press(await pendingId('Ewa Mailowa'), 'approve', 1)
-  assert.equal((await ewa.me()).name, 'Ewa Mailowa')
-  assert.ok(mails.at(-1)!.text.includes('zaakceptował'))
 })
 
 test('prośba: imię nie może być linkiem, a kolejka ma granicę', async () => {
@@ -404,7 +361,7 @@ const createPending = (i: number) => pool.query('INSERT INTO auth.users (name, r
 test('Dysk: łączy tylko administrator, link powrotny działa raz', async () => {
   const { browser, id } = await admin()
   const edwin = new Browser()
-  await join(edwin, await createInvite(await createUser({ name: 'Edwin', email: null, leaderId: null })))
+  await join(edwin, await createInvite(await createUser({ name: 'Edwin', leaderId: null })))
   assert.equal((await edwin.post('/api/drive/connect')).status, 403)
   assert.equal((await edwin.call('GET', '/api/backups')).status, 403)
   const url = new URL((await browser.post('/api/drive/connect')).data.url)

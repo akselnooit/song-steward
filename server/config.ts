@@ -21,18 +21,10 @@ export const config = {
   google: { id: optional('GOOGLE_CLIENT_ID'), secret: optional('GOOGLE_CLIENT_SECRET') },
   /** Klucz publiczny `age`, którym szyfrujemy kopie na Dysku. */
   ageRecipient: optional('BACKUP_AGE_RECIPIENT'),
-  smtp: {
-    host: optional('SMTP_HOST'),
-    port: Number(optional('SMTP_PORT') || 465),
-    user: optional('SMTP_USER'),
-    password: optional('SMTP_PASSWORD'),
-    from: optional('SMTP_FROM') || optional('SMTP_USER'),
-  },
 }
 
 if (config.jwtSecret.length < 32) throw new Error('JWT_SECRET musi mieć co najmniej 32 znaki')
 
 export const isSecure = config.publicUrl.startsWith('https://')
-export const emailReady = config.smtp.host !== '' && config.smtp.from !== ''
 export const driveReady = config.google.id !== '' && config.google.secret !== '' && config.ageRecipient.startsWith('age1')
 export const telegramReady = config.telegramToken !== ''

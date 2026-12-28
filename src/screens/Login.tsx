@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Navigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { browserSupportsWebAuthn } from '@simplewebauthn/browser'
-import { Hourglass, KeyRound, Lock, Mail, ScanFace, Send, User } from 'lucide-react'
+import { Hourglass, Lock, ScanFace, Send, User } from 'lucide-react'
 import { AuthFrame, ErrorNote } from '../components/AuthFrame'
 import { TelegramWait, type TelegramRequest } from '../components/TelegramWait'
 import { api, messageOf } from '../lib/api'
@@ -14,15 +14,13 @@ export function Login() {
   const [pending, setPendingState] = useState<Pending | null>(readPending)
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
-  const [email, setEmail] = useState('')
-  const [code, setCode] = useState('')
   // Prośba o dostęp to te same sposoby co logowanie, tylko z imieniem.
   const [asking, setAsking] = useState(false)
   const [name, setName] = useState('')
 
   const { data: methods } = useQuery({
     queryKey: ['login-methods'],
-    queryFn: () => api<{ telegram: boolean; email: boolean }>('login'),
+    queryFn: () => api<{ telegram: boolean }>('login'),
     staleTime: 0,
   })
 
@@ -44,7 +42,6 @@ export function Login() {
   const setPending = (next: Pending | null) => {
     writePending(next)
     setPendingState(next)
-    setCode('')
   }
 
   const attempt = async (work: () => Promise<void>) => {
@@ -71,19 +68,7 @@ export function Login() {
 
   const telegram = () => attempt(async () => {
     const request = await api<TelegramRequest>(asking ? 'request/telegram' : 'login/telegram', { name })
-    setPending({ kind: 'telegram', startedAt: Date.now(), ...request })
-  })
-
-  const sendCode = () => attempt(async () => {
-    const address = email.trim()
-    const request = await api<{ id: string; key: string }>(asking ? 'request/email' : 'login/email', { email: address, name })
-    setPending({ kind: 'email', startedAt: Date.now(), email: address, ...request })
-  })
-
-  const verifyCode = () => attempt(async () => {
-    if (pending?.kind !== 'email') return
-    await api('login/email/verify', { id: pending.id, key: pending.key, code })
-    await finish()
+    setPending({ startedAt: Date.now(), ...request })
   })
 
   if (user === 'pending') {
@@ -106,47 +91,18 @@ export function Login() {
   if (user) return <Navigate to="/" replace />
   const blocked = busy || (asking && name.trim().length < 2)
 
-  const back = (label: string) => (
-    <button className="link-btn" style={{ display: 'block', margin: '8px auto 0', fontSize: 13, minHeight: 48 }}
-      onClick={() => { setPending(null); setError(null) }}>
-      {label}
-    </button>
-  )
-
   return (
     <AuthFrame>
       {error && <ErrorNote>{error}</ErrorNote>}
 
-      {pending?.kind === 'telegram' ? (
+      {pending ? (
         <div className="fin">
           <TelegramWait request={pending} onDone={finish}
             onFail={message => { setPending(null); setError(message) }} />
-          {back('Zaloguj się inaczej')}
-        </div>
-      ) : pending?.kind === 'email' ? (
-        <div className="fin">
-          <div className="card" style={{ padding: 18, textAlign: 'center', marginBottom: 20 }}>
-            <div className="t-title" style={{ fontSize: 17, marginBottom: 6 }}>Sprawdź skrzynkę</div>
-            <p style={{ color: 'var(--text-2)', fontSize: 13.5, lineHeight: 1.5, margin: 0 }}>
-              Jeśli możesz się logować adresem <b style={{ color: 'var(--text)' }}>{pending.email}</b>, kod już do Ciebie leci.
-              Nie widzisz go po minucie? <b style={{ color: 'var(--text)' }}>Sprawdź folder ze spamem.</b>
-            </p>
-          </div>
-          <label className="t-label" htmlFor="code" style={{ display: 'block', marginBottom: 8 }}>Kod z e-maila</label>
-          <div className="field-wrap" style={{ marginBottom: 14 }}>
-            <span className="field-ico"><KeyRound size={18} strokeWidth={1.7} /></span>
-            <input
-              id="code" className="field" type="text" inputMode="numeric" autoComplete="one-time-code" placeholder="123456"
-              value={code}
-              onChange={e => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
-              onKeyDown={e => { if (e.key === 'Enter' && code.length === 6 && !busy) verifyCode() }}
-              style={{ letterSpacing: '0.2em', fontSize: 20 }}
-            />
-          </div>
-          <button className="btn btn-primary btn-block" onClick={verifyCode} disabled={busy || code.length !== 6}>
-            {busy ? 'Weryfikacja…' : 'Zaloguj się'}
+          <button className="link-btn" style={{ display: 'block', margin: '8px auto 0', fontSize: 13, minHeight: 48 }}
+            onClick={() => { setPending(null); setError(null) }}>
+            Zaloguj się inaczej
           </button>
-          {back('Wyślij nowy kod albo zaloguj się inaczej')}
         </div>
       ) : (
         <div className="fin">
@@ -176,24 +132,6 @@ export function Login() {
               </button>
             )}
           </div>
-
-          {methods?.email && (
-            <div style={{ marginTop: 26 }}>
-              <label className="t-label" htmlFor="email" style={{ display: 'block', marginBottom: 8 }}>Albo kod na e-mail</label>
-              <div className="field-wrap" style={{ marginBottom: 10 }}>
-                <span className="field-ico"><Mail size={18} strokeWidth={1.7} /></span>
-                <input
-                  id="email" className="field" type="email" autoComplete="email" placeholder="ty@zbor.pl"
-                  value={email}
-                  onChange={e => setEmail(e.target.value)}
-                  onKeyDown={e => { if (e.key === 'Enter' && email.trim() && !blocked) sendCode() }}
-                />
-              </div>
-              <button className="btn btn-ghost btn-block" onClick={sendCode} disabled={blocked || !email.trim()}>
-                {asking ? 'Wyślij kod potwierdzający' : 'Wyślij kod logowania'}
-              </button>
-            </div>
-          )}
 
           <button className="btn btn-block" style={{ marginTop: 22, background: 'none', color: 'var(--accent)' }}
             onClick={() => { setAsking(!asking); setError(null) }}>

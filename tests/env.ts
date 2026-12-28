@@ -14,6 +14,4 @@ Object.assign(process.env, {
   GOOGLE_CLIENT_ID: 'klient',
   GOOGLE_CLIENT_SECRET: 'sekret',
   BACKUP_AGE_RECIPIENT: await identityToRecipient(backupKey),
-  SMTP_HOST: 'smtp.test',
-  SMTP_USER: 'kody@zbor.test',
 })

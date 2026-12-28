@@ -2,7 +2,6 @@
 # Wpisuje na serwer sekret, którego nie wolno podawać na czacie. Nie pokazuje go na ekranie
 # i nie zostawia w historii poleceń.
 #   ./set-secret.sh telegram    token bota od @BotFather
-#   ./set-secret.sh email       skrzynka Gmail, z której idą kody (hasło aplikacji)
 #   ./set-secret.sh google      klient OAuth z Google Cloud (kopie na Dysku)
 #   ./set-secret.sh supabase    adres bazy Supabase tylko do odczytu (do przeniesienia danych)
 set -eu
@@ -43,20 +42,6 @@ case "${1:-}" in
     restart_web
     echo "Gotowe: logowanie przez @$bot."
     ;;
-  email)
-    printf 'Adres Gmail, z którego mają iść kody: '
-    read -r address
-    ask_secret 'Hasło aplikacji (16 liter) i Enter'
-    secret=$(printf '%s' "$secret" | tr -d ' ')
-    printf '%s' "$address" | grep -Eq "^[^@ ']+@[^@ ']+$" || { echo 'To nie wygląda na adres. Nic nie zmieniam.'; exit 1; }
-    printf '%s' "$secret" | grep -Eq '^[a-z]{16}$' || { echo 'Hasło aplikacji ma 16 liter. Nic nie zmieniam.'; exit 1; }
-    save SMTP_HOST smtp.gmail.com
-    save SMTP_PORT 465
-    save SMTP_USER "$address"
-    save SMTP_PASSWORD "$secret"
-    restart_web
-    echo "Gotowe: kody będą przychodzić z $address. Zaloguj się kodem, żeby to sprawdzić."
-    ;;
   google)
     printf 'Identyfikator klienta (…apps.googleusercontent.com): '
     read -r client
@@ -81,5 +66,5 @@ case "${1:-}" in
     printf '%s' "$secret" > .supabase-url
     echo 'Zapisane, połączenie działa. Dane przenosi ./import.sh'
     ;;
-  *) sed -n '2,8p' "$0"; exit 1 ;;
+  *) sed -n '2,7p' "$0"; exit 1 ;;
 esac

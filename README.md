@@ -17,7 +17,7 @@ The name comes from the biblical concept of *stewardship* — the worship leader
 Vite · React 19 · TypeScript · Tailwind CSS v4 · TanStack Query · Node.js (Hono) · PostgreSQL 18 · PostgREST
 
 Self-hosted: GitHub builds a container image and the home server pulls it ([deploy/README.md](deploy/README.md)).
-Sign-in: passkey (Face ID), Telegram or a one-time e-mail code. The admin invites people or approves their requests.
+Sign-in: passkey (Face ID) or Telegram. The admin invites people or approves their requests.
 
 ## Documentation
 

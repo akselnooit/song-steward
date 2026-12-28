@@ -25,7 +25,7 @@ export function Invite() {
   })
   const { data: methods } = useQuery({
     queryKey: ['login-methods'],
-    queryFn: () => api<{ telegram: boolean; email: boolean }>('login'),
+    queryFn: () => api<{ telegram: boolean }>('login'),
     staleTime: 0,
   })
 

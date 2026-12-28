@@ -14,7 +14,7 @@ const { rows } = await pool.query('UPDATE auth.users SET is_admin = true, blocke
 let id: string | undefined = rows[0]?.id
 if (!id) {
   const leader = await pool.query('SELECT id FROM public.worship_leaders WHERE name = $1 AND auth_user_id IS NULL', [name])
-  id = await createUser({ name, email: null, leaderId: leader.rows[0]?.id ?? null }, true)
+  id = await createUser({ name, leaderId: leader.rows[0]?.id ?? null }, true)
 }
 console.log(await createInvite(id))
 await pool.end()

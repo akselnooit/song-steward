@@ -5,7 +5,7 @@
 
 ## What this app is
 
-A PWA for worship song leaders at an evangelical church in Wrocław. Built with Vite + React 19 + TypeScript and TanStack Query, backed by a small Node server, PostgREST and PostgreSQL 18 on Aksel's home server. Used by Aksel (primary), Edwin and a few other leaders. The whole app is behind sign-in, and the admin invites people or approves their requests (`server/requests.ts`): passkey (Face ID), Telegram or a one-time e-mail code.
+A PWA for worship song leaders at an evangelical church in Wrocław. Built with Vite + React 19 + TypeScript and TanStack Query, backed by a small Node server, PostgREST and PostgreSQL 18 on Aksel's home server. Used by Aksel (primary), Edwin and a few other leaders. The whole app is behind sign-in, and the admin invites people or approves their requests (`server/requests.ts`): passkey (Face ID) or Telegram.
 
 ## Stack
 
@@ -13,7 +13,7 @@ A PWA for worship song leaders at an evangelical church in Wrocław. Built with 
 - **Routing:** react-router-dom with `createHashRouter` (no exceptions)
 - **Styles:** Tailwind CSS v4
 - **Cache / queries:** TanStack Query (optimistic UI for all mutations)
-- **Server:** `server/` (Node 24 + Hono, `.ts` run without a build): sessions, passkeys, Telegram bot, e-mail codes, users, static files, proxy to PostgREST
+- **Server:** `server/` (Node 24 + Hono, `.ts` run without a build): sessions, passkeys, Telegram bot, users, static files, proxy to PostgREST
 - **DB:** PostgreSQL 18; `public` = app data through PostgREST (`src/lib/db.ts`), `auth` = users and sign-in, visible to the server only
 - **Icons:** Lucide React only (no emoji in nav/UI components)
 - **Validation:** zod (`src/lib/schemas.ts`)
@@ -152,7 +152,7 @@ Never navigate to `/songs/:id`. Use `openSong(id, navSongIds, preferredServiceId
 ## What NOT to do
 
 - Do not add roles/granular permissions — the model is "logged in = everything"; the only exception is managing users (`is_admin`)
-- Do not log into Aksel's account or ask for the email code; do not create/change/delete production data without explicit consent
+- Do not log into Aksel's account or ask for an invite link; do not create/change/delete production data without explicit consent
 - Do not change the production schema except via additive migrations (see `CLAUDE.md`)
 - Do not commit `.env.local` or files in `data/` or `backups/`
 - Do not add heavy external libraries — keep dependencies minimal

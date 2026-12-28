@@ -38,12 +38,10 @@ export async function requestWithPasskey(name: string): Promise<void> {
 }
 
 // ── Rozpoczęte logowanie ─────────────────────────────────────────
-// iPhone potrafi ubić aplikację w tle, gdy ktoś przechodzi do Telegrama albo
-// poczty. Zapamiętana prośba pozwala po powrocie dokończyć zamiast zaczynać od nowa.
+// iPhone potrafi ubić aplikację w tle, gdy ktoś przechodzi do Telegrama.
+// Zapamiętana prośba pozwala po powrocie dokończyć zamiast zaczynać od nowa.
 
-export type Pending =
-  | { kind: 'telegram'; id: string; key: string; code: string; url: string; startedAt: number }
-  | { kind: 'email'; id: string; key: string; email: string; startedAt: number }
+export interface Pending { id: string; key: string; code: string; url: string; startedAt: number }
 
 const VALID_MS = 10 * 60 * 1000
 const STORAGE = 'ss-sign-in'
