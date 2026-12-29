@@ -539,8 +539,8 @@ test('Dysk: zostaje 7 dni, 4 niedziele i 12 początków miesiąca; obcych plikó
 
 // ── Kalendarz zboru ──────────────────────────────────────────────
 
-const sendCalendar = (meetings: object[], key = calendarKey()) =>
-  new Browser().call('POST', '/api/calendar', { meetings }, { authorization: `Bearer ${key}`, origin: '' })
+const sendCalendar = (meetings: object[], key = calendarKey(), events?: object[]) =>
+  new Browser().call('POST', '/api/calendar', { meetings, events }, { authorization: `Bearer ${key}`, origin: '' })
 /** Dzień względem dzisiejszego, liczony tak jak na serwerze: w Polsce. */
 const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' })
 
@@ -583,4 +583,40 @@ test('kalendarz: przesyłka podmienia propozycje, nie tworzy nabożeństw i pami
   await pool.query('DELETE FROM public.services WHERE id = $1', [id])
   await sendCalendar([])
   assert.deepEqual(await list(), [])
+})
+
+test('kalendarz: wydarzenia zostają po swoim terminie, usunięte z kalendarza znikają, a nazwa nabożeństwa ma granice', async () => {
+  await pool.query("INSERT INTO public.locations (name) VALUES ('Ustroń'), ('Wrocław') ON CONFLICT DO NOTHING")
+  await pool.query("INSERT INTO public.events (key, name, starts_on, ends_on, location_ids) VALUES ('dawny', 'Obóz sprzed lat', '2020-07-01', '2020-07-05', '{}')")
+  const camp = { key: 'e1', places: ['Ustroń', 'Oslo'], from: day(2), to: day(5), title: 'Obóz zimowy' }
+  const visit = { key: 'e2', places: ['Wrocław'], from: day(-6), to: day(-5), title: 'Odwiedziny z Horten' }
+  const hall = { key: 'e3', places: ['Ustroń'], from: day(2), to: day(3), title: 'Wynajem zboru' }
+  const meetings = [
+    { key: 'm1', place: 'Ustroń', date: day(3), start: '19:00', title: 'Nabożeństwo - Obóz zimowy' },
+    { key: 'm2', place: 'Wrocław', date: day(-20), start: '19:00', title: 'Nabożeństwo' },
+  ]
+  assert.equal((await sendCalendar(meetings, undefined, [camp, visit, hall])).status, 200)
+
+  const { browser } = await admin()
+  const events = async () => (await browser.call('GET', '/rest/v1/events?select=key,name,ends_on,location_ids&order=ends_on')).data
+  const { rows: [{ id: ustron }] } = await pool.query("SELECT id FROM public.locations WHERE name = 'Ustroń'")
+  assert.deepEqual((await events()).map((e: any) => e.key), ['dawny', 'e2', 'e1'])
+  assert.deepEqual((await events())[2], { key: 'e1', name: 'Obóz zimowy', ends_on: day(5), location_ids: [ustron] })
+  assert.equal((await browser.call('GET', '/rest/v1/service_suggestions?select=title')).data[0].title, 'Nabożeństwo')
+
+  // Przesyłka bez wydarzeń (starsza wersja nadawcy) niczego nie kasuje; pusta lista znaczy, że zbór je usunął.
+  await sendCalendar(meetings)
+  assert.equal((await events()).length, 3)
+  await sendCalendar(meetings, undefined, [{ ...camp, to: day(6), title: 'Obóz zimowy BUK' }])
+  assert.deepEqual((await events()).map((e: any) => [e.key, e.name]), [['dawny', 'Obóz sprzed lat'], ['e1', 'Obóz zimowy BUK']])
+
+  const named = (title: string | null) => pool.query(
+    `INSERT INTO public.services (location_id, category_id, date, start_time, title)
+     SELECT $1, id, '2020-07-02', '19:00', $2 FROM public.service_categories LIMIT 1 RETURNING id`, [ustron, title])
+  await pool.query("INSERT INTO public.service_categories (name) VALUES ('Ogólne') ON CONFLICT DO NOTHING")
+  for (const title of ['', '  z odstępem', 'x'.repeat(121)]) await assert.rejects(named(title), /services_title_check/)
+  const { rows: [{ id }] } = await named('Wieczór tematyczny')
+  await pool.query('DELETE FROM public.services WHERE id = $1', [id])
+  await sendCalendar([], undefined, [])
+  await pool.query('DELETE FROM public.events')
 })

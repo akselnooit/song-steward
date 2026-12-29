@@ -320,7 +320,7 @@ app.get('/api/drive/callback', async c => {
 
 app.post('/api/calendar', async c => {
   if (!isFromCalendar(c.req.header('authorization'))) throw new Refusal(401, 'Nieprawidłowy klucz kalendarza.')
-  return c.json(await receiveCalendar((await input(c, calendarInput)).meetings))
+  return c.json(await receiveCalendar(await input(c, calendarInput)))
 })
 
 app.all('/api/*', c => c.json({ error: 'Nie ma takiego adresu.' }, 404))

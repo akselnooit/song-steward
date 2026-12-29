@@ -92,12 +92,14 @@ export function useSungServiceSongs() {
   })
 }
 
+const SERVICE_COLUMNS = 'id, date, start_time, title, notes, calendar_key, calendar_start, location_id, category_id, worship_leader_id, location:locations(id, name), category:service_categories(id, name), leader:worship_leaders(id, name)' as const
+
 export const servicesQuery = (locationId?: string) => queryOptions({
   queryKey: qk.services(locationId),
   queryFn: async () => {
     let q = db
       .from('services')
-      .select('id, date, start_time, notes, calendar_key, calendar_start, location_id, category_id, worship_leader_id, location:locations(id, name), category:service_categories(id, name), leader:worship_leaders(id, name)')
+      .select(SERVICE_COLUMNS)
       // Najnowsze pierwsze, a w obrębie dnia — najpóźniejsze. `created_at`
       // świadomie NIE bierze już udziału: kolejność dodawania wpisów do apki nie
       // mówi nic o kolejności nabożeństw. Od tego jest godzina.
@@ -118,7 +120,7 @@ export const serviceQuery = (serviceId: string | null) => queryOptions({
   queryFn: async () => {
     const { data, error } = await db
       .from('services')
-      .select('id, date, start_time, notes, calendar_key, calendar_start, location_id, category_id, worship_leader_id, location:locations(id, name), category:service_categories(id, name), leader:worship_leaders(id, name)')
+      .select(SERVICE_COLUMNS)
       .eq('id', serviceId!)
       .single()
     if (error) throw error
@@ -135,7 +137,7 @@ export function useUpdateService() {
       const { error } = await db.from('services').update(patch).eq('id', id)
       if (error) throw error
     },
-    onMutate: async ({ id, date, start_time, location_id, category_id, worship_leader_id }) => {
+    onMutate: async ({ id, date, start_time, location_id, category_id, worship_leader_id, title }) => {
       await qc.cancelQueries({ queryKey: ['service', id] })
       const prev = qc.getQueryData<ServiceWithRefs>(['service', id])
       const locations = qc.getQueryData<Location[]>(qk.locations())
@@ -146,7 +148,7 @@ export function useUpdateService() {
       const leader = worship_leader_id ? (leaders?.find(l => l.id === worship_leader_id) ?? null) : null
       if (prev && location && category) {
         qc.setQueryData<ServiceWithRefs>(['service', id], {
-          ...prev, date, start_time, location_id, category_id, worship_leader_id, location, category, leader,
+          ...prev, date, start_time, location_id, category_id, worship_leader_id, title, location, category, leader,
         })
       }
       return { prev }

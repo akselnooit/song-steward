@@ -1,7 +1,9 @@
 import { useMemo, useState, type ReactNode } from 'react'
+import { Plus } from 'lucide-react'
 import { HRow, TimePicker } from './ui'
 import { useLocations, useServiceCategories, useServices, useWorshipLeaders } from '../lib/queries'
 import { formatTimePL, timeKey } from '../lib/dates'
+import { nameOf } from '../lib/serviceName'
 import { byUsage, clashingService } from '../lib/setlist'
 
 export interface ServiceFields {
@@ -10,6 +12,7 @@ export interface ServiceFields {
   location_id: string
   category_id: string
   worship_leader_id: string | null
+  title: string | null
 }
 
 function Choice({ label, options, value, onChange, last }: {
@@ -57,6 +60,9 @@ export function ServiceForm({ title, note, initial, ownId, submitLabel, busyLabe
   const [locationId, setLocationId] = useState(initial.location_id)
   const [categoryId, setCategoryId] = useState(initial.category_id)
   const [leaderId, setLeaderId] = useState(initial.worship_leader_id ?? '')
+  const [name, setName] = useState(initial.title ?? '')
+  // Zwykle wystarcza kategoria, więc puste pole nie zajmuje miejsca. Nazwę z kalendarza widać od razu.
+  const [naming, setNaming] = useState(!!initial.title)
 
   const orderedCategories = useMemo(() => byUsage(categories, services), [categories, services])
   const clash = clashingService(services, { date, time, locationId }, ownId)
@@ -64,7 +70,7 @@ export function ServiceForm({ title, note, initial, ownId, submitLabel, busyLabe
 
   const submit = () => {
     if (!complete || !time) return
-    onSubmit({ date, start_time: time, location_id: locationId, category_id: categoryId, worship_leader_id: leaderId || null })
+    onSubmit({ date, start_time: time, location_id: locationId, category_id: categoryId, worship_leader_id: leaderId || null, title: name.trim() || null })
   }
 
   return (
@@ -81,6 +87,17 @@ export function ServiceForm({ title, note, initial, ownId, submitLabel, busyLabe
 
       <Choice label="Lokalizacja" options={locations} value={locationId} onChange={setLocationId} />
       <Choice label="Kategoria" options={orderedCategories} value={categoryId} onChange={setCategoryId} />
+      {naming ? (
+        <>
+          <label className="t-label" style={{ display: 'block', marginBottom: 8 }} htmlFor="service-name">Nazwa (opcjonalnie)</label>
+          <input id="service-name" className="field" style={{ padding: '13px 14px', marginBottom: 18 }} maxLength={120} autoComplete="off"
+            autoFocus={!initial.title} value={name} onChange={e => setName(e.target.value)} />
+        </>
+      ) : (
+        <button type="button" className="link-btn quiet" style={{ margin: '-10px 0 8px' }} onClick={() => setNaming(true)}>
+          <Plus size={16} strokeWidth={1.9} aria-hidden /> Dodaj nazwę
+        </button>
+      )}
       {/* „Brak" jest jawnym kafelkiem: bywają nabożeństwa bez konkretnej osoby. */}
       <Choice label="Prowadzący muzykę (opcjonalnie)" options={[{ id: '', name: 'Brak' }, ...leaders]}
         value={leaderId} onChange={id => setLeaderId(now => now === id ? '' : id)} last />
@@ -88,7 +105,7 @@ export function ServiceForm({ title, note, initial, ownId, submitLabel, busyLabe
       {clash && (
         <div role="alert" style={{ fontSize: 13, color: 'var(--danger)', marginBottom: 14, lineHeight: 1.45 }}>
           W tej lokalizacji jest już nabożeństwo o {formatTimePL(clash.start_time)} tego dnia
-          ({clash.category.name}). Zmień godzinę albo otwórz istniejące.
+          ({nameOf(clash)}). Zmień godzinę albo otwórz istniejące.
         </div>
       )}
 

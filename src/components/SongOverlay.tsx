@@ -14,6 +14,7 @@ import { useLocationFilter } from '../hooks/useLocationFilter'
 import { useWakeLock } from '../hooks/useWakeLock'
 import { keyLabel, collectionClass } from '../lib/utils'
 import { compareServices, formatDateWithYearPL, formatTimePL, todayStr } from '../lib/dates'
+import { nameOf } from '../lib/serviceName'
 import { nextOrder } from '../lib/setlist'
 import { isEditableTarget } from '../lib/gestures'
 
@@ -299,14 +300,14 @@ export function SongOverlay() {
                   style={{ display: 'flex', alignItems: 'center', gap: 8, width: '100%', textAlign: 'left', background: 'var(--surface-2)', border: '1px solid var(--border)', borderRadius: 'var(--r-md)', padding: '10px 12px', marginBottom: 13, cursor: 'pointer', color: 'var(--text)' }}
                 >
                   <div style={{ flex: 1, minWidth: 0 }}>
-                    <div style={{ fontSize: 13.5, fontWeight: 600 }}>{selectedService.category.name}</div>
+                    <div style={{ fontSize: 13.5, fontWeight: 600 }}>{nameOf(selectedService)}</div>
                     <div style={{ fontSize: 14, color: 'var(--text-3)' }}>{formatWhen(selectedService.date, selectedService.start_time)} · {selectedService.location.name}</div>
                   </div>
                   <ChevronDown size={18} strokeWidth={1.7} style={{ color: 'var(--text-3)', flexShrink: 0 }} />
                 </button>
               ) : (
                 <div style={{ fontSize: 13.5, color: 'var(--text-2)', marginBottom: 13 }}>
-                  <span style={{ fontWeight: 600, color: 'var(--text)' }}>{selectedService.category.name}</span>
+                  <span style={{ fontWeight: 600, color: 'var(--text)' }}>{nameOf(selectedService)}</span>
                   <span style={{ color: 'var(--text-3)' }}> · {formatWhen(selectedService.date, selectedService.start_time)} · {selectedService.location.name}</span>
                 </div>
               )}
@@ -533,7 +534,7 @@ export function SongOverlay() {
                 style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 14px', cursor: 'pointer' }}
               >
                 <div style={{ flex: 1, minWidth: 0 }}>
-                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>{s.category.name}</div>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--text)' }}>{nameOf(s)}</div>
                   <div style={{ fontSize: 14, color: 'var(--text-3)' }}>{formatWhen(s.date, s.start_time)} · {s.location.name}</div>
                 </div>
                 {s.date === today && (

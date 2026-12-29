@@ -12,6 +12,7 @@ export const qk = {
   servicesAll: () => ['services'] as const,
   services: (locationId?: string) => ['services', locationId ?? 'all'] as const,
   suggestions: () => ['service-suggestions'] as const,
+  events: () => ['events'] as const,
   serviceSongs: (serviceId: string) => ['service-songs', serviceId] as const,
   serviceSongCounts: (ids: string[]) => ['service-song-counts', [...ids].sort()] as const,
   sungServiceSongs: () => ['sung-service-songs'] as const,

@@ -3,6 +3,7 @@ import { z } from 'zod'
 // Godzina rozpoczęcia: pełny kwadrans, 24 h, bez sekund. Ten sam warunek pilnuje
 // CHECK w bazie (`services_start_time_quarter`) — walidacja tutaj jest po to,
 // żeby błąd nie musiał lecieć aż do Postgresa.
+const title = z.string().trim().min(1).max(120).nullable()
 const startTime = z.string().regex(/^([01]\d|2[0-3]):(00|15|30|45)$/)
 
 export const CreateServiceSchema = z.object({
@@ -11,6 +12,7 @@ export const CreateServiceSchema = z.object({
   location_id: z.string().uuid(),
   category_id: z.string().uuid(),
   worship_leader_id: z.string().uuid().nullable(),
+  title: title.default(null),
   notes: z.string().nullable().default(null),
   calendar_key: z.string().nullable().default(null),
   calendar_start: z.string().nullable().default(null),
@@ -41,6 +43,7 @@ export const UpdateServiceSchema = z.object({
   location_id: z.string().uuid(),
   category_id: z.string().uuid(),
   worship_leader_id: z.string().uuid().nullable(),
+  title,
 })
 
 export type CreateServiceInput = z.infer<typeof CreateServiceSchema>

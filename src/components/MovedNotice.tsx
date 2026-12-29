@@ -2,6 +2,7 @@ import { CalendarClock } from 'lucide-react'
 import { formatDatePL, formatTimePL } from '../lib/dates'
 import { useAnswerMove, useSuggestions } from '../lib/queries'
 import { movedTo } from '../lib/suggestions'
+import { nameOf } from '../lib/serviceName'
 import type { ServiceWithRefs } from '../lib/types'
 
 /** Zbór przesunął spotkanie, z którego powstało to nabożeństwo. Pyta raz na każdą zmianę. */
@@ -20,7 +21,7 @@ export function MovedNotice({ service, named }: {
       <div className="moved-text">
         <CalendarClock size={18} strokeWidth={1.8} />
         <span>
-          {named && `${service.category.name}, ${formatDatePL(service.date)}, ${formatTimePL(service.start_time)}. `}
+          {named && `${nameOf(service)}, ${formatDatePL(service.date)}, ${formatTimePL(service.start_time)}. `}
           W kalendarzu jest teraz {when}. Zmienić?
         </span>
       </div>

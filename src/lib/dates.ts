@@ -23,6 +23,12 @@ export function formatDateWithYearPL(dateStr: string): string {
   return parse(dateStr).toLocaleDateString('pl-PL', { day: 'numeric', month: 'long', year: 'numeric' })
 }
 
+/** „15–23 lipca", „28 grudnia – 1 stycznia" — wydarzenie na kilka dni. Skrót („15–23 lip") na listy. */
+export function rangePL(from: string, to: string, month: 'long' | 'short' = 'long'): string {
+  const day = (date: string) => parse(date).toLocaleDateString('pl-PL', { day: 'numeric', month })
+  return from.slice(0, 7) === to.slice(0, 7) ? `${Number(from.slice(8))}–${day(to)}` : `${day(from)} – ${day(to)}`
+}
+
 /** „Grudzień 2026" z „2026-12" — nagłówki na liście „Nabożeństwa". */
 export function monthPL(month: string): string {
   const name = parse(`${month}-01`).toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' })

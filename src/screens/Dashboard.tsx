@@ -1,6 +1,6 @@
 import { useState, useMemo, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Settings, Filter, Plus, User, CalendarDays, ArrowRight, History, BarChart2, MapPin, Sparkles } from 'lucide-react'
+import { Settings, Filter, Plus, User, CalendarDays, CalendarRange, ArrowRight, History, BarChart2, MapPin, Sparkles } from 'lucide-react'
 import { LocationChip, Waiting } from '../components/ui'
 import { WaveformIcon } from '../components/WaveformIcon'
 import { NewServiceSheet } from '../components/NewServiceSheet'
@@ -11,9 +11,11 @@ import { useLocationFilter } from '../hooks/useLocationFilter'
 import { useNow } from '../hooks/useNow'
 import { useSongOverlay } from '../contexts/SongOverlayContext'
 import { collectionClass } from '../lib/utils'
-import { useServices, useServiceSongCounts, usePendingTags, useProposalCount, useLocations, useOpenSuggestions, useTopSung } from '../lib/queries'
+import { useEvents, useServices, useServiceSongCounts, usePendingTags, useProposalCount, useLocations, useOpenSuggestions, useTopSung } from '../lib/queries'
+import { eventOf } from '../lib/events'
+import { kindOf, nameOf } from '../lib/serviceName'
 import { upcomingCards } from '../lib/suggestions'
-import type { ServiceSuggestion, ServiceWithRefs } from '../lib/types'
+import type { ChurchEvent, ServiceSuggestion, ServiceWithRefs } from '../lib/types'
 import {
   compareServices, formatDatePL, formatTimePL, relativeDayPL, shortDatePL, untilDayPL,
 } from '../lib/dates'
@@ -50,7 +52,7 @@ function PastServiceTile({ service, sung, showLocation, onClick }: {
     <button className="past-tile" onClick={onClick}>
       <span className="past-when">{relativeDayPL(service.date)}</span>
       <span className="past-date t-mono">{shortDatePL(service.date)} · {formatTimePL(service.start_time)}</span>
-      <span className="past-what">{service.category.name}</span>
+      <span className="past-what">{nameOf(service)}</span>
       {showLocation && <span className="past-where">{service.location.name}</span>}
       <span className="past-count"><b>{sung}</b> {piesni(sung)}</span>
     </button>
@@ -70,9 +72,10 @@ function PastMoreTile({ onClick }: { onClick: () => void }) {
   )
 }
 
-function TodayCard({ service, isToday, songCount, onOpen }: {
-  service: ServiceWithRefs; isToday: boolean; songCount: { sung: number; planned: number }; onOpen: () => void
+function TodayCard({ service, event, isToday, songCount, onOpen }: {
+  service: ServiceWithRefs; event?: ChurchEvent; isToday: boolean; songCount: { sung: number; planned: number }; onOpen: () => void
 }) {
+  const kind = kindOf(service)
   return (
     <div className={`hero${isToday ? ' today' : ''}`}>
       <div className="hero-when">
@@ -81,11 +84,13 @@ function TodayCard({ service, isToday, songCount, onOpen }: {
       </div>
       <div className="hero-main">
         <span className="hero-time">{formatTimePL(service.start_time)}</span>
-        <span className="hero-title">{service.category.name}</span>
+        <span className="hero-title">{nameOf(service)}</span>
       </div>
       <div className="hero-meta">
         <span><MapPin size={15} strokeWidth={1.8} /> {service.location.name}</span>
+        {kind && <span>{kind}</span>}
         {service.leader && <span><User size={15} strokeWidth={1.8} /> {service.leader.name}</span>}
+        {event && <span><CalendarRange size={15} strokeWidth={1.8} /> {event.name}</span>}
       </div>
       {/* Pełny kolor i wskaźnik „na żywo" tylko dziś, żeby od razu było widać, że to teraz. */}
       <button className={`btn btn-block ${isToday ? 'btn-primary' : 'btn-ghost'}`} onClick={onOpen}>
@@ -125,6 +130,7 @@ export function Dashboard() {
   // nabożeństwie dopisanie pieśni czy notatki było jednym tapnięciem.
   const upcoming = [...services].sort(compareServices).filter(s => s.date >= today)
   const suggestions = useOpenSuggestions()
+  const events = useEvents()
   const cards = upcomingCards(upcoming, suggestions, now)
 
   // Zakończone = data wcześniejsza niż dziś (nabożeństwo nie ma godziny końca),
@@ -159,6 +165,7 @@ export function Dashboard() {
     <TodayCard
       key={c.service.id}
       service={c.service}
+      event={eventOf(c.service, events)}
       isToday={c.service.date === today}
       songCount={countFor(c.service.id)}
       onOpen={() => navigate(`/live/${c.service.id}`, upcoming.length > 1 ? { state: { navServiceIds: upcomingIds } } : undefined)}
@@ -167,6 +174,7 @@ export function Dashboard() {
     <SuggestionCard
       key={c.suggestion.key}
       suggestion={c.suggestion}
+      event={eventOf(c.suggestion, events)}
       startsIn={c.startsIn}
       isToday={c.suggestion.date === today}
       onAccept={() => setAdding({ suggestion: c.suggestion })}

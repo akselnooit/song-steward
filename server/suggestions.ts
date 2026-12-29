@@ -30,7 +30,7 @@ const CATEGORY_WORDS: [category: string, words: RegExp][] = [
 ]
 
 /** Małe litery bez ogonków, także norweskich, żeby wzorce wyżej były krótkie. */
-const plain = (text: string) =>
+export const plain = (text: string) =>
   text.toLowerCase().replaceAll('ł', 'l').replaceAll('ø', 'o').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 
 /** „Sprzątanie gr. 2" i „Sprzątanie gr. 3" to ten sam zwyczaj. */

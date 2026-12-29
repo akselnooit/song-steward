@@ -46,6 +46,7 @@ Pliki w `db/migrations/` uruchamia po kolei `server/migrate.ts`:
 | `001_app.sql` | Tabele pieśni i nabożeństw, funkcje statystyk `get_top_sung`, `get_never_sung` |
 | `002_auth.sql` | Schemat `auth` (użytkownicy, sesje, klucze, zaproszenia, kody), uprawnienia i RLS |
 | `008_calendar.sql` | Propozycje nabożeństw z kalendarza zboru i połączenie nabożeństwa z wydarzeniem |
+| `009_events.sql` | Własna nazwa nabożeństwa oraz obozy i konferencje z kalendarza zboru |
 
 Folder `supabase/` opisuje starą bazę, zostawioną na wypadek powrotu.
 
@@ -140,6 +141,7 @@ category_id UUID NOT NULL → service_categories ON DELETE RESTRICT,
 worship_leader_id UUID → worship_leaders ON DELETE SET NULL,
 date DATE NOT NULL,
 start_time TIME NOT NULL,   -- zawsze pełny kwadrans (CHECK services_start_time_quarter)
+title TEXT,                 -- własna nazwa, zwykle z kalendarza; pusta = wystarczy kategoria
 notes TEXT,
 created_at TIMESTAMPTZ,
 calendar_key TEXT,          -- wydarzenie w kalendarzu zboru, z którego powstało (albo oba pola puste)
@@ -160,6 +162,17 @@ Co pokazać i z jaką kategorią, decydują reguły bez AI (`server/suggestions.
 - „Nabożeństwo” i „møte” zawsze; próby, wynajem i sprzątanie nigdy.
 - O pozostałych tytułach decyduje historia: tytuł, który był w kalendarzu co najmniej 4 razy, widać, jeśli zespół zapisał co najmniej ćwierć z ostatnich 12 spotkań. Przy nowych tytułach liczą się słowa, np. „fest” albo „koncert”.
 - Kategoria: najpierw ta, którą ten tytuł miał w tym miejscu i dniu tygodnia, potem słowa w tytule, potem zwyczaj miejsca w tym dniu, na końcu „Ogólne”.
+
+### `events` — Obozy, konferencje i odwiedziny
+```sql
+key TEXT PK,                -- stały identyfikator wpisu w kalendarzu
+name TEXT NOT NULL,
+starts_on DATE NOT NULL, ends_on DATE NOT NULL,
+location_ids UUID[] NOT NULL  -- zwykle jedna; dwie, gdy wpis jest w kalendarzach obu zborów
+```
+Aurora wysyła kilkudniowe wpisy z kalendarzy zboru razem ze spotkaniami. `server/events.ts` odrzuca wynajem, rezerwacje, ferie i wpisy dłuższe niż 10 dni, a miejsce bierze najpierw z tytułu („na Majorkę”), potem z kalendarza. Wyjazd w miejsce spoza listy lokalizacji obejmuje tylko lokalizacje bez własnego kalendarza (np. „w Tarnopolu” → Ukraina). Minione wydarzenia zostają.
+
+Nabożeństwo należy do wydarzenia przez miejsce i datę (`src/lib/events.ts`), bez zapisywania tego w bazie. Dlatego grupują się też stare nabożeństwa i nikt niczego nie przypisuje.
 
 ### `service_songs` — Pieśni na nabożeństwie
 ```sql
@@ -228,7 +241,7 @@ song-steward/
 
 ### 5.0 Nawigacja i elementy wspólne
 
-- Trasy: `/login` (publiczna); za logowaniem: `/` (Pulpit), `/songs`, `/services`, `/live/:id`, `/settings`, `/moderation`, `/tag-proposals`, a tylko dla administratora `/users` i `/choruses`. Stara trasa `/search` przekierowuje na `/songs`.
+- Trasy: `/login` (publiczna); za logowaniem: `/` (Pulpit), `/songs`, `/services`, `/live/:id`, `/event/:key`, `/settings`, `/moderation`, `/tag-proposals`, a tylko dla administratora `/users` i `/choruses`. Stara trasa `/search` przekierowuje na `/songs`.
 - Dolny pasek zakładek: **Pulpit**, **Pieśni**, **Nabożeństwa**. Ekrany Live, Ustawienia i Moderacja są bez paska.
 - **Globalny filtr lokalizacji** (`localStorage['ss_location_id']`) — jedno źródło prawdy dla całej aplikacji, synchronizowane między kartami. Chip lokalizacji: bez filtra = ikona pinezki, z filtrem = chip z nazwą; tap → Ustawienia → Preferencje.
 - **SongOverlay** — globalny arkusz z podglądem pieśni, otwierany z każdej listy (nigdy osobna strona `/songs/:id`); patrz §5.6.
@@ -266,12 +279,22 @@ song-steward/
 
 - Nabożeństwa w globalnej lokalizacji: „Nadchodzące” od najbliższego (z dzisiejszym), niżej minione w miesiącach od najnowszego, z liczbą zaśpiewanych pieśni.
 - Pod nimi „Z kalendarza”: propozycje na najbliższe 30 dni, na początku trzy; tapnięcie otwiera wypełniony formularz.
+- Obozy, konferencje i odwiedziny stoją na liście w jednym kawałku pod swoją nazwą, jeśli mają co najmniej dwa nabożeństwa lub propozycje. Nazwa otwiera ekran wydarzenia (§5.3a).
 - Usuwanie jest w edycji nabożeństwa (ołówek na ekranie Live), z pytaniem.
 - „+” otwiera NewServiceSheet. Pozycja przewinięcia jest pamiętana w obrębie sesji.
 
 **NewServiceSheet / edycja nabożeństwa:** data (domyślnie dziś), **godzina — obowiązkowa, bez wartości domyślnej** (szybkie kafelki 11:00, 12:00, 19:00, 20:00 lub „Inna…” z wyborem co kwadrans), lokalizacja (domyślnie globalna), kategoria (posortowana wg użycia), „Prowadzący muzykę (opcjonalnie)” (domyślnie zalogowany). Ta sama data + lokalizacja + godzina blokuje zapis.
 
+**Nazwa nabożeństwa** (`services.title`) jest nieobowiązkowa. W pustym formularzu to tylko mały przycisk „Dodaj nazwę”; z propozycji z kalendarza jest od razu wpisana, bez nazwy obozu, która i tak stoi obok. Spotkanie dodane ręcznie, które jest w kalendarzu, dostaje nazwę samo. Nagłówkiem jest nazwa, a bez niej kategoria (`nameOf`); kategoria stoi obok nazwy, chyba że nazwa już ją mówi (`kindOf`).
+
+### 5.3a Wydarzenie (`/event/:key`)
+
+- Nabożeństwa obozu albo konferencji po kolei, pod nimi propozycje z kalendarza, których nikt jeszcze nie przyjął.
+- „Śpiewane pieśni”: wszystko, co śpiewano na tym wydarzeniu, najpierw pieśni śpiewane kilka razy, z dniem tygodnia.
+
 ### 5.4 Prowadzenie nabożeństwa (`/live/:id`)
+
+- Nabożeństwo z obozu lub konferencji ma chip z nazwą wydarzenia, który je otwiera. Przy pieśni w wynikach szukania i w zaplanowanych widać „Śpiewana tu 28.12”, jeśli była już na innym nabożeństwie tego wydarzenia.
 
 - Ekran nie gaśnie (Wake Lock). Strzałki lub swipe w poziomie przełączają między nabożeństwami, jeśli weszliśmy z listy.
 - Ołówek → edycja nabożeństwa (te same pola co przy tworzeniu) i „Usuń nabożeństwo”.

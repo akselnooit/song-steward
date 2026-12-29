@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
-import { ArrowLeft, ArrowRight, Bookmark, CalendarDays, Check, X, Search, MapPin, Pencil, GripVertical, Trash2, User } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Bookmark, CalendarDays, CalendarRange, ChevronRight, History, Check, X, Search, MapPin, Pencil, GripVertical, Trash2, User } from 'lucide-react'
 import {
   DndContext, DragEndEvent, PointerSensor, TouchSensor,
   useSensor, useSensors, closestCenter,
@@ -19,15 +19,17 @@ import { useSongOverlay } from '../contexts/SongOverlayContext'
 import {
   useService, useServiceSongs,
   useAddServiceSong, useMarkSongSung, useReorderServiceSongs, useRemoveServiceSong, useRestoreServiceSong,
-  useUpdateService, useDeleteService,
+  useUpdateService, useDeleteService, useEvents, useServices, useSungServiceSongs,
 } from '../lib/queries'
 import { useAllSongsForSearch } from '../lib/queries/songs'
 import type { ServiceSongWithSong, ServiceWithRefs } from '../lib/types'
 import { lineHit, rankSongs } from '../lib/search'
+import { eventOf, sungAtEvent } from '../lib/events'
+import { kindOf, nameOf } from '../lib/serviceName'
 import { inOrder, nextOrder, orderChanges } from '../lib/setlist'
 import { collectionClass, compareSongs, keyLabel } from '../lib/utils'
 import { inHorizontalScroller, isEditableTarget } from '../lib/gestures'
-import { formatDateWithYearPL, formatTimePL, todayStr } from '../lib/dates'
+import { formatDateWithYearPL, formatTimePL, shortDatePL, todayStr } from '../lib/dates'
 
 // ── Edit service sheet ───────────────────────────────────────────
 
@@ -70,7 +72,7 @@ function EditServiceSheet({ service, songCount, open, onClose, onDeleted }: {
 // ── Wiersz pieśni ────────────────────────────────────────────────
 
 /** Numer, tonacja i tytuł: to, co prowadzący mówi muzykom, w kolejności czytania. */
-function SongLines({ song }: { song: { number: number; title: string; original_key: string | null; minor: boolean | null; collection: { short_name: string } } }) {
+function SongLines({ song, seen }: { seen?: string[]; song: { number: number; title: string; original_key: string | null; minor: boolean | null; collection: { short_name: string } } }) {
   return (
     <>
       <span className="svc-song-head">
@@ -80,6 +82,7 @@ function SongLines({ song }: { song: { number: number; title: string; original_k
         {song.original_key && <span className="svc-key">{keyLabel(song.original_key, song.minor ?? false)}</span>}
       </span>
       <span className="svc-song-title">{song.title}</span>
+      {seen && <span className="svc-song-seen"><History size={14} strokeWidth={1.9} aria-hidden /> Śpiewana tu {seen.map(shortDatePL).join(', ')}</span>}
     </>
   )
 }
@@ -88,8 +91,8 @@ function SongLines({ song }: { song: { number: number; title: string; original_k
  * Po prawej jest zawsze najwyżej jeden przycisk. Usuwanie ma osobny tryb, bo obok
  * „zaśpiewana" łatwo było w nie trafić przez pomyłkę.
  */
-function SortableRow({ ss, rank, removing, onOpen, onPromote, onRemove, flash, leaving }: {
-  ss: ServiceSongWithSong; rank?: number; removing: boolean
+function SortableRow({ ss, seen, rank, removing, onOpen, onPromote, onRemove, flash, leaving }: {
+  ss: ServiceSongWithSong; seen?: string[]; rank?: number; removing: boolean
   onOpen: () => void; onPromote?: () => void; onRemove: () => void
   flash?: boolean; leaving?: boolean
 }) {
@@ -107,7 +110,7 @@ function SortableRow({ ss, rank, removing, onOpen, onPromote, onRemove, flash, l
         <span className="drag-h" {...attributes} {...listeners} aria-label={`Przesuń: ${ss.song.title}`}>
           {rank != null ? <span className="rank">{rank}</span> : <GripVertical size={20} strokeWidth={1.7} />}
         </span>
-        <button className="svc-song-open" onClick={onOpen}><SongLines song={ss.song} /></button>
+        <button className="svc-song-open" onClick={onOpen}><SongLines song={ss.song} seen={seen} /></button>
         {removing ? (
           <button className="mini-btn bad" aria-label={`Usuń z listy: ${ss.song.title}`} onClick={onRemove}>
             <X size={21} strokeWidth={2} />
@@ -141,6 +144,14 @@ export function Live() {
   const { data: service } = useService(serviceId ?? null)
   const { data: serviceSongs = [] } = useServiceSongs(serviceId ?? null)
   const { data: allSongs = [] } = useAllSongsForSearch()
+
+  // Obóz albo konferencja, do której należy to nabożeństwo, i co już na niej śpiewano: żeby nie powtarzać.
+  const events = useEvents()
+  const { data: services } = useServices()
+  const { data: sungRows } = useSungServiceSongs()
+  const event = service && eventOf(service, events)
+  const sungHere = useMemo(() => service && event && services && sungRows ? sungAtEvent(service, event, services, sungRows) : null,
+    [service, event, services, sungRows])
 
   const addServiceSong = useAddServiceSong()
   const markSongSung = useMarkSongSung()
@@ -374,7 +385,7 @@ export function Live() {
           </div>
         </div>
         <h1 className="t-title" style={{ fontSize: 29, margin: '0 0 4px', lineHeight: 1.12 }}>
-          {service?.category.name ?? '…'}
+          {service ? nameOf(service) : '…'}
         </h1>
         <div className="svc-meta">
           {/* Data i godzina w JEDNYM chipie — czwarty chip nie zmieściłby się w
@@ -383,7 +394,13 @@ export function Live() {
             {service ? `${formatDateWithYearPL(service.date)} · ${formatTimePL(service.start_time)}` : '…'}
           </MetaChip>
           <MetaChip icon={<MapPin size={15} strokeWidth={1.8} />}>{service?.location.name ?? '…'}</MetaChip>
+          {service && kindOf(service) && <MetaChip>{kindOf(service)}</MetaChip>}
           {service?.leader && <MetaChip icon={<User size={15} strokeWidth={1.8} />}>{service.leader.name}</MetaChip>}
+          {event && (
+            <button className="meta-chip event-chip" onClick={() => navigate(`/event/${encodeURIComponent(event.key)}`)}>
+              <CalendarRange size={15} strokeWidth={1.8} /> <span>{event.name}</span> <ChevronRight size={15} strokeWidth={1.8} />
+            </button>
+          )}
         </div>
       </div>
 
@@ -435,7 +452,7 @@ export function Live() {
                   style={{ padding: '10px 12px', cursor: 'pointer' }}
                   onClick={() => openSong(s.id, searchResults.map(r => r.id), serviceId ?? null)}
                 >
-                  <div className="meta"><SongLines song={s} /><LineMatch hit={lineHit(s, searchQ)} /></div>
+                  <div className="meta"><SongLines song={s} seen={sungHere?.get(s.id)} /><LineMatch hit={lineHit(s, searchQ)} /></div>
                   <button className={`mini-btn${shakePlannedId === s.id ? ' shake' : ''}`} aria-label={`Zaplanuj: ${s.title}`}
                     onClick={e => { e.stopPropagation(); handleAddSong(s.id, 'planned') }}>
                     <Bookmark size={20} strokeWidth={1.8} />
@@ -471,6 +488,7 @@ export function Live() {
                 <SortableRow
                   key={ss.id}
                   ss={ss}
+                  seen={sungHere?.get(ss.song.id)}
                   removing={removing}
                   leaving={leavingId === ss.id}
                   onOpen={() => openSong(ss.song.id, allSongIds, serviceId ?? null)}

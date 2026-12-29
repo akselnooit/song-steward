@@ -4,6 +4,7 @@ import type { PersistQueryClientOptions } from '@tanstack/react-query-persist-cl
 import { compareServices, todayStr } from './dates'
 import { collectionsQuery, tagCategoriesQuery, tagsQuery } from './queries/dictionaries'
 import { serviceQuery, serviceSongsQuery, servicesQuery } from './queries/services'
+import { eventsQuery } from './queries/events'
 import { songsForSearchQuery } from './queries/songs'
 import { suggestionsQuery } from './queries/suggestions'
 
@@ -19,7 +20,7 @@ export const KEEP = 14 * DAY
 const KEPT = new Set<unknown>([
   'collections', 'locations', 'service-categories', 'worship-leaders', 'tag-categories', 'tags',
   'songs-for-search', 'song', 'song-history', 'sung-service-songs', 'top-sung',
-  'services', 'service', 'service-suggestions', 'service-songs', 'service-song-counts', 'today-service-songs',
+  'services', 'service', 'service-suggestions', 'events', 'service-songs', 'service-song-counts', 'today-service-songs',
 ])
 
 // ── Pamięć telefonu (IndexedDB) ──────────────────────────────────
@@ -64,7 +65,7 @@ export const persistOptions: Omit<PersistQueryClientOptions, 'queryClient'> = {
   persister,
   maxAge: KEEP,
   // Podnieś, gdy zmieni się kształt danych któregoś z zapytań wyżej: stara kopia zostanie pominięta.
-  buster: '4',
+  buster: '5',
   dehydrateOptions: {
     // Liczy się to, czy są dane, a nie czy ostatnie odświeżenie się udało: bez zasięgu właśnie się nie udaje.
     shouldDehydrateQuery: (query: Query) => query.state.data !== undefined && KEPT.has(query.queryKey[0]),
@@ -84,7 +85,7 @@ export async function forgetCopy(qc?: QueryClient) {
 export async function fillCopy(qc: QueryClient, locationId?: string) {
   await qc.prefetchQuery({ ...songsForSearchQuery, staleTime: DAY / 2 })
   await Promise.all([qc.prefetchQuery(collectionsQuery), qc.prefetchQuery(tagsQuery), qc.prefetchQuery(tagCategoriesQuery)])
-  await Promise.all([qc.prefetchQuery(servicesQuery(locationId)), qc.prefetchQuery(suggestionsQuery)])
+  await Promise.all([qc.prefetchQuery(servicesQuery(locationId)), qc.prefetchQuery(suggestionsQuery), qc.prefetchQuery(eventsQuery)])
   const today = todayStr()
   const next = (qc.getQueryData(servicesQuery(locationId).queryKey) ?? []).filter(s => s.date >= today).sort(compareServices).slice(0, 3)
   for (const { id } of next) {
