@@ -12,6 +12,8 @@ export const CreateServiceSchema = z.object({
   category_id: z.string().uuid(),
   worship_leader_id: z.string().uuid().nullable(),
   notes: z.string().nullable().default(null),
+  calendar_key: z.string().nullable().default(null),
+  calendar_start: z.string().nullable().default(null),
 })
 
 export const AddServiceSongSchema = z.object({

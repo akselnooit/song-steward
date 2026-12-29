@@ -63,6 +63,10 @@ interface Service {
   /** Godzina rozpoczęcia, „HH:MM" lub „HH:MM:SS" — Postgres `TIME`, zawsze pełny kwadrans. */
   start_time: string
   notes: string | null
+  /** Wydarzenie w kalendarzu zboru, z którego powstało nabożeństwo. */
+  calendar_key: string | null
+  /** Termin tego wydarzenia, który ktoś już widział: „RRRR-MM-DDTGG:MM:SS". */
+  calendar_start: string | null
 }
 
 interface ServiceSong {
@@ -94,6 +98,18 @@ export interface ServiceWithRefs extends Service {
   location: Location
   category: ServiceCategory
   leader: WorshipLeader | null
+}
+
+/** Spotkanie z kalendarza zboru, które można przyjąć jako nabożeństwo. */
+export interface ServiceSuggestion {
+  key: string
+  date: string
+  start_time: string
+  title: string
+  location_id: string
+  category_id: string | null
+  location: Location
+  category: ServiceCategory | null
 }
 
 export interface ServiceSongWithSong extends ServiceSong {

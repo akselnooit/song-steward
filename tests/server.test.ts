@@ -42,6 +42,7 @@ async function googleDrive(url: string, init?: RequestInit): Promise<Response> {
 
 const { app } = await import('../server/app.ts')
 const { hashOf, pool } = await import('../server/db.ts')
+const { calendarKey } = await import('../server/calendar.ts')
 const { createInvite } = await import('../server/invites.ts')
 const { connectBot } = await import('../server/bot.ts')
 const { expired, connectUrl, finishConnect, uploadBackup } = await import('../server/drive.ts')
@@ -534,4 +535,52 @@ test('Dysk: zostaje 7 dni, 4 niedziele i 12 początków miesiąca; obcych plikó
   assert.equal(kept.filter(d => d.endsWith('-01')).length, 12)
   const twice = expired([{ name: files[0].name, createdTime: 'b' }, { name: files[0].name, createdTime: 'a' }])
   assert.deepEqual(twice.map(f => f.createdTime), ['a'])
+})
+
+// ── Kalendarz zboru ──────────────────────────────────────────────
+
+const sendCalendar = (meetings: object[], key = calendarKey()) =>
+  new Browser().call('POST', '/api/calendar', { meetings }, { authorization: `Bearer ${key}`, origin: '' })
+/** Dzień względem dzisiejszego, liczony tak jak na serwerze: w Polsce. */
+const day = (offset: number) => new Date(Date.now() + offset * 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'Europe/Warsaw' })
+
+test('kalendarz: bez klucza nic nie przyjmuje, a błędnej przesyłki nie zapisuje', async () => {
+  const meeting = { key: 'k1', place: 'Ustroń', date: day(3), start: '11:00', title: 'Nabożeństwo' }
+  assert.equal((await sendCalendar([meeting], 'zgadywanka')).status, 401)
+  assert.equal((await new Browser().post('/api/calendar', { meetings: [meeting] })).status, 401)
+  assert.equal((await sendCalendar([{ ...meeting, start: '25:00' }])).status, 400)
+})
+
+test('kalendarz: przesyłka podmienia propozycje, nie tworzy nabożeństw i pamięta przyjęte', async () => {
+  await pool.query("INSERT INTO public.locations (name) VALUES ('Ustroń'), ('Wrocław') ON CONFLICT DO NOTHING")
+  await pool.query("INSERT INTO public.service_categories (name) VALUES ('Ogólne'), ('Młodzieżowe') ON CONFLICT DO NOTHING")
+  const services = async () => (await pool.query('SELECT count(*)::int AS n FROM public.services')).rows[0].n
+  const before = await services()
+  const youth = { key: 'k2', place: 'Ustroń', date: day(4), start: '19:50', title: 'Nabożeństwo młodzieżowe' }
+  const first = await sendCalendar([
+    { key: 'k1', place: 'Wrocław', date: day(3), start: '11:00', title: 'Nabożeństwo' }, youth,
+    { key: 'k3', place: 'Oslo', date: day(3), start: '11:00', title: 'Nabożeństwo' },
+    { key: 'k4', place: 'Ustroń', date: day(-3), start: '11:00', title: 'Nabożeństwo' },
+    { key: 'k5', place: 'Ustroń', date: day(5), start: '08:00', title: 'Wynajem zboru' },
+  ])
+  assert.deepEqual(first.data, { suggested: 2, unknownPlaces: ['Oslo'] })
+  assert.equal(await services(), before)
+
+  const { browser } = await admin()
+  const list = async () => (await browser.call('GET',
+    '/rest/v1/service_suggestions?select=key,date,start_time,location:locations(name),category:service_categories(name)&order=date')).data
+  assert.deepEqual((await list())[1], { key: 'k2', date: day(4), start_time: '19:45:00', location: { name: 'Ustroń' }, category: { name: 'Młodzieżowe' } })
+
+  // Przyjęte nabożeństwo: zbór przesuwa je i zmienia tytuł, a wydarzenie nadal da się z nim połączyć.
+  const { rows: [{ id }] } = await pool.query(
+    `INSERT INTO public.services (location_id, category_id, date, start_time, calendar_key, calendar_start)
+     SELECT l.id, c.id, $1::date, '19:45', 'k2', $1::date + time '19:45' FROM public.locations l, public.service_categories c
+      WHERE l.name = 'Ustroń' AND c.name = 'Młodzieżowe' RETURNING id`, [day(4)])
+  await sendCalendar([{ ...youth, date: day(40), start: '18:00', title: 'Wieczór przy ognisku' }])
+  assert.deepEqual((await list()).map((s: any) => [s.key, s.date, s.start_time]), [['k2', day(40), '18:00:00']])
+
+  await assert.rejects(pool.query('UPDATE public.services SET calendar_start = NULL WHERE id = $1', [id]))
+  await pool.query('DELETE FROM public.services WHERE id = $1', [id])
+  await sendCalendar([])
+  assert.deepEqual(await list(), [])
 })

@@ -97,7 +97,7 @@ export const servicesQuery = (locationId?: string) => queryOptions({
   queryFn: async () => {
     let q = db
       .from('services')
-      .select('id, date, start_time, notes, location_id, category_id, worship_leader_id, location:locations(id, name), category:service_categories(id, name), leader:worship_leaders(id, name)')
+      .select('id, date, start_time, notes, calendar_key, calendar_start, location_id, category_id, worship_leader_id, location:locations(id, name), category:service_categories(id, name), leader:worship_leaders(id, name)')
       // Najnowsze pierwsze, a w obrębie dnia — najpóźniejsze. `created_at`
       // świadomie NIE bierze już udziału: kolejność dodawania wpisów do apki nie
       // mówi nic o kolejności nabożeństw. Od tego jest godzina.
@@ -118,7 +118,7 @@ export const serviceQuery = (serviceId: string | null) => queryOptions({
   queryFn: async () => {
     const { data, error } = await db
       .from('services')
-      .select('id, date, start_time, notes, location_id, category_id, worship_leader_id, location:locations(id, name), category:service_categories(id, name), leader:worship_leaders(id, name)')
+      .select('id, date, start_time, notes, calendar_key, calendar_start, location_id, category_id, worship_leader_id, location:locations(id, name), category:service_categories(id, name), leader:worship_leaders(id, name)')
       .eq('id', serviceId!)
       .single()
     if (error) throw error

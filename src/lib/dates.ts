@@ -45,6 +45,14 @@ export function untilDayPL(dateStr: string): string {
   return n <= 0 ? 'dziś' : n === 1 ? 'jutro' : `za ${n} dni`
 }
 
+/** „zaczyna się za 40 min", „zaczęło się 10 min temu" — propozycja, której pora właśnie nadeszła. */
+export function startsInPL(minutes: number): string {
+  if (minutes === 0) return 'zaczyna się teraz'
+  const n = Math.abs(minutes)
+  const length = n < 60 ? `${n} min` : n % 60 === 0 ? `${n / 60} godz.` : `${Math.floor(n / 60)} godz. ${n % 60} min`
+  return minutes > 0 ? `zaczyna się za ${length}` : `zaczęło się ${length} temu`
+}
+
 /** Data dzienna: 27.07, a przy innym roku 27.07.25 — żeby stare wpisy nie kłamały. */
 export function shortDatePL(dateStr: string): string {
   const [y, m, d] = dateStr.split('-')

@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { HRow, TimePicker } from './ui'
 import { useLocations, useServiceCategories, useServices, useWorshipLeaders } from '../lib/queries'
 import { formatTimePL, timeKey } from '../lib/dates'
@@ -34,8 +34,10 @@ function Choice({ label, options, value, onChange, last }: {
  * Pola nabożeństwa, wspólne dla tworzenia i edycji. Wartości początkowe czyta raz,
  * więc arkusz montuje formularz dopiero przy otwarciu.
  */
-export function ServiceForm({ title, initial, ownId, submitLabel, busyLabel, busy, onSubmit }: {
+export function ServiceForm({ title, note, initial, ownId, submitLabel, busyLabel, busy, onSubmit }: {
   title: string
+  /** Skąd pochodzą wypełnione pola. */
+  note?: ReactNode
   /** Brak godziny = trzeba ją świadomie wybrać: dwa nabożeństwa jednego dnia różni tylko ona. */
   initial: Omit<ServiceFields, 'start_time'> & { start_time: string | null }
   ownId?: string
@@ -67,7 +69,8 @@ export function ServiceForm({ title, initial, ownId, submitLabel, busyLabel, bus
 
   return (
     <>
-      <div className="t-title" style={{ fontSize: 20, marginBottom: 20 }}>{title}</div>
+      <div className="t-title" style={{ fontSize: 20, marginBottom: note ? 6 : 20 }}>{title}</div>
+      {note && <div className="from-calendar" style={{ marginBottom: 20 }}>{note}</div>}
 
       <label className="t-label" style={{ display: 'block', marginBottom: 8 }} htmlFor="service-date">Data</label>
       <input id="service-date" type="date" className="field" style={{ padding: '13px 14px', marginBottom: 18 }}

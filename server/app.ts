@@ -5,6 +5,7 @@ import { bodyLimit } from 'hono/body-limit'
 import { secureHeaders } from 'hono/secure-headers'
 import { z } from 'zod'
 import { botName } from './bot.ts'
+import { calendarInput, isFromCalendar, receiveCalendar } from './calendar.ts'
 import { config, isSecure } from './config.ts'
 import { hashOf, isDuplicate, pool, transaction, type Db } from './db.ts'
 import { backupStatus, connectUrl, finishConnect } from './drive.ts'
@@ -41,9 +42,10 @@ app.use(secureHeaders({
 app.use(bodyLimit({ maxSize: 1024 * 1024 }))
 
 // Zapis tylko z naszej własnej strony. Ciasteczko SameSite=Lax już to załatwia;
-// to drugi zamek na te same drzwi. Telegram dzwoni z zewnątrz i ma własny sekret.
+// to drugi zamek na te same drzwi. Telegram i kalendarz dzwonią z zewnątrz i mają własne klucze.
+const FROM_OUTSIDE = ['/api/telegram', '/api/calendar']
 app.use(async (c, next) => {
-  const safe = ['GET', 'HEAD'].includes(c.req.method) || c.req.path === '/api/telegram'
+  const safe = ['GET', 'HEAD'].includes(c.req.method) || FROM_OUTSIDE.includes(c.req.path)
   if (!safe && c.req.header('origin') !== config.publicUrl) throw new Refusal(403, 'Niedozwolone źródło żądania.')
   await next()
 })
@@ -312,6 +314,13 @@ app.get('/api/drive/callback', async c => {
   }
   return c.html(`<!DOCTYPE html><html lang="pl"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Song Steward</title>
 <body style="font:17px/1.5 system-ui;max-width:340px;margin:18vh auto;padding:0 24px;text-align:center"><p>${message}</p><p><a href="/#/settings">Wróć do Song Steward</a></p></body></html>`)
+})
+
+// ── Kalendarz zboru ──────────────────────────────────────────────
+
+app.post('/api/calendar', async c => {
+  if (!isFromCalendar(c.req.header('authorization'))) throw new Refusal(401, 'Nieprawidłowy klucz kalendarza.')
+  return c.json(await receiveCalendar((await input(c, calendarInput)).meetings))
 })
 
 app.all('/api/*', c => c.json({ error: 'Nie ma takiego adresu.' }, 404))

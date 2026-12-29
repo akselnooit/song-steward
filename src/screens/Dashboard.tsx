@@ -4,14 +4,18 @@ import { Settings, Filter, Plus, User, CalendarDays, ArrowRight, History, BarCha
 import { LocationChip, Waiting } from '../components/ui'
 import { WaveformIcon } from '../components/WaveformIcon'
 import { NewServiceSheet } from '../components/NewServiceSheet'
+import { MovedNotice } from '../components/MovedNotice'
+import { SuggestionCard } from '../components/SuggestionCard'
 import { useCurrentUser } from '../hooks/useCurrentUser'
 import { useLocationFilter } from '../hooks/useLocationFilter'
+import { useNow } from '../hooks/useNow'
 import { useSongOverlay } from '../contexts/SongOverlayContext'
 import { collectionClass } from '../lib/utils'
-import { useServices, useServiceSongCounts, usePendingTags, useProposalCount, useLocations, useTopSung } from '../lib/queries'
-import type { ServiceWithRefs } from '../lib/types'
+import { useServices, useServiceSongCounts, usePendingTags, useProposalCount, useLocations, useOpenSuggestions, useTopSung } from '../lib/queries'
+import { upcomingCards } from '../lib/suggestions'
+import type { ServiceSuggestion, ServiceWithRefs } from '../lib/types'
 import {
-  compareServices, formatDatePL, formatTimePL, relativeDayPL, shortDatePL, todayStr, untilDayPL,
+  compareServices, formatDatePL, formatTimePL, relativeDayPL, shortDatePL, untilDayPL,
 } from '../lib/dates'
 
 // ── helpers ─────────────────────────────────────────────────────
@@ -102,7 +106,8 @@ export function Dashboard() {
   const { leader } = useCurrentUser()
   const { openSong } = useSongOverlay()
   const [locationId] = useLocationFilter()
-  const [newServiceOpen, setNewServiceOpen] = useState(false)
+  // Otwarty arkusz nowego nabożeństwa; z propozycją jest od razu wypełniony.
+  const [adding, setAdding] = useState<{ suggestion?: ServiceSuggestion } | null>(null)
 
   const { data: loadedServices } = useServices(locationId)
   const services = useMemo(() => loadedServices ?? [], [loadedServices])
@@ -112,14 +117,15 @@ export function Dashboard() {
   const { data: loadedTop } = useTopSung(locationId)
   const topSung = useMemo(() => loadedTop ?? [], [loadedTop])
 
-  const today = todayStr()
+  const now = useNow()
+  const today = now.date
   // Nadchodzące = od dziś włącznie, chronologicznie (data, przy remisie godzina).
   // Godzina świadomie NIE decyduje o tym, czy nabożeństwo jest „nadchodzące":
   // dzisiejsze zostaje na górze pulpitu do końca dnia, żeby po porannym
   // nabożeństwie dopisanie pieśni czy notatki było jednym tapnięciem.
   const upcoming = [...services].sort(compareServices).filter(s => s.date >= today)
-  const featured = upcoming[0]
-  const isToday = featured?.date === today
+  const suggestions = useOpenSuggestions()
+  const cards = upcomingCards(upcoming, suggestions, now)
 
   // Zakończone = data wcześniejsza niż dziś (nabożeństwo nie ma godziny końca),
   // od najnowszego. Ograniczone do 10 — w pasku kafelków dalsze przewijanie
@@ -144,11 +150,28 @@ export function Dashboard() {
     if (!el) return
     const first = el.firstElementChild as HTMLElement | null
     const step = first ? first.offsetWidth + 12 : el.clientWidth
-    setActiveIdx(Math.max(0, Math.min(upcoming.length - 1, Math.round(el.scrollLeft / step))))
+    setActiveIdx(Math.max(0, Math.min(cards.length - 1, Math.round(el.scrollLeft / step))))
   }
 
   const locationName = locations.find(l => l.id === locationId)?.name
   const locSuffix = locationName ? ` · ${locationName}` : ''
+  const card = (c: typeof cards[number]) => c.kind === 'service' ? (
+    <TodayCard
+      key={c.service.id}
+      service={c.service}
+      isToday={c.service.date === today}
+      songCount={countFor(c.service.id)}
+      onOpen={() => navigate(`/live/${c.service.id}`, upcoming.length > 1 ? { state: { navServiceIds: upcomingIds } } : undefined)}
+    />
+  ) : (
+    <SuggestionCard
+      key={c.suggestion.key}
+      suggestion={c.suggestion}
+      startsIn={c.startsIn}
+      isToday={c.suggestion.date === today}
+      onAccept={() => setAdding({ suggestion: c.suggestion })}
+    />
+  )
   const pendingCount = pendingTags.length
   const topSungIds = useMemo(() => topSung.map(r => r.id), [topSung])
 
@@ -172,39 +195,26 @@ export function Dashboard() {
       </div>
 
       <div className="screen-pad">
-        {/* upcoming services: karuzel gdy ≥2, pojedyncza karta gdy 1 */}
-        {upcoming.length >= 2 ? (
+        {/* nabożeństwa i propozycje z kalendarza: karuzel gdy ≥2, pojedyncza karta gdy 1 */}
+        {cards.length >= 2 ? (
           <>
             <div className="svc-carousel" ref={carouselRef} onScroll={onCarouselScroll}>
-              {upcoming.map(s => (
-                <TodayCard
-                  key={s.id}
-                  service={s}
-                  isToday={s.date === today}
-                  songCount={countFor(s.id)}
-                  onOpen={() => navigate(`/live/${s.id}`, { state: { navServiceIds: upcoming.map(u => u.id) } })}
-                />
-              ))}
+              {cards.map(card)}
             </div>
             <div className="svc-dots">
-              {upcoming.map((_, i) => (
+              {cards.map((_, i) => (
                 <span key={i} className={`svc-dot${i === activeIdx ? ' on' : ''}`} />
               ))}
             </div>
           </>
-        ) : featured ? (
-          <TodayCard
-            service={featured}
-            isToday={isToday}
-            songCount={countFor(featured.id)}
-            onOpen={() => navigate(`/live/${featured.id}`)}
-          />
-        ) : !loadedServices ? <Waiting /> : (
+        ) : cards.length === 1 ? card(cards[0]) : !loadedServices ? <Waiting /> : (
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '16px 4px', color: 'var(--text-3)', fontSize: 15 }}>
             <CalendarDays size={16} strokeWidth={1.5} style={{ flexShrink: 0, opacity: 0.55 }} />
             {locationName ? `Brak nadchodzących nabożeństw w: ${locationName}` : 'Brak nadchodzących nabożeństw'}
           </div>
         )}
+
+        {upcoming.map(s => <MovedNotice key={s.id} service={s} named />)}
 
         {/* moderation banner */}
         {pendingCount > 0 && (
@@ -233,7 +243,7 @@ export function Dashboard() {
         )}
 
         {/* new service button */}
-        <button className="btn btn-ghost btn-block" style={{ marginTop: 12 }} onClick={() => setNewServiceOpen(true)}>
+        <button className="btn btn-ghost btn-block" style={{ marginTop: 12 }} onClick={() => setAdding({})}>
           <Plus size={18} strokeWidth={1.7} /> Nowe nabożeństwo
         </button>
 
@@ -283,9 +293,10 @@ export function Dashboard() {
       </div>
 
       <NewServiceSheet
-        open={newServiceOpen}
-        onClose={() => setNewServiceOpen(false)}
+        open={adding !== null}
+        onClose={() => setAdding(null)}
         defaultLeaderId={leader?.id}
+        suggestion={adding?.suggestion}
       />
     </div>
   )

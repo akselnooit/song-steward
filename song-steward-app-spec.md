@@ -45,6 +45,7 @@ Pliki w `db/migrations/` uruchamia po kolei `server/migrate.ts`:
 |---|---|
 | `001_app.sql` | Tabele pieśni i nabożeństw, funkcje statystyk `get_top_sung`, `get_never_sung` |
 | `002_auth.sql` | Schemat `auth` (użytkownicy, sesje, klucze, zaproszenia, kody), uprawnienia i RLS |
+| `008_calendar.sql` | Propozycje nabożeństw z kalendarza zboru i połączenie nabożeństwa z wydarzeniem |
 
 Folder `supabase/` opisuje starą bazę, zostawioną na wypadek powrotu.
 
@@ -140,9 +141,25 @@ worship_leader_id UUID → worship_leaders ON DELETE SET NULL,
 date DATE NOT NULL,
 start_time TIME NOT NULL,   -- zawsze pełny kwadrans (CHECK services_start_time_quarter)
 notes TEXT,
-created_at TIMESTAMPTZ
+created_at TIMESTAMPTZ,
+calendar_key TEXT,          -- wydarzenie w kalendarzu zboru, z którego powstało (albo oba pola puste)
+calendar_start TIMESTAMP    -- termin tego wydarzenia, który ktoś już widział
 ```
 Unikalny indeks `services_unique_slot (date, start_time, location_id)` — dwa nabożeństwa w tym samym miejscu i czasie są niemożliwe.
+
+### `service_suggestions` — Propozycje z kalendarza zboru
+```sql
+key TEXT PK,                -- stały identyfikator wydarzenia
+location_id UUID NOT NULL → locations ON DELETE CASCADE,
+category_id UUID → service_categories ON DELETE SET NULL,
+date DATE NOT NULL, start_time TIME NOT NULL, title TEXT NOT NULL
+```
+To nie są nabożeństwa: nie liczą się do statystyk ani historii. Aurora co 10 minut wysyła spotkania z kalendarzy zboru na `POST /api/calendar` (`server/calendar.ts`), a każda przesyłka podmienia całą tabelę. Zostaje najbliższe 30 dni.
+
+Co pokazać i z jaką kategorią, decydują reguły bez AI (`server/suggestions.ts`):
+- „Nabożeństwo” i „møte” zawsze; próby, wynajem i sprzątanie nigdy.
+- O pozostałych tytułach decyduje historia: tytuł, który był w kalendarzu co najmniej 4 razy, widać, jeśli zespół zapisał co najmniej ćwierć z ostatnich 12 spotkań. Przy nowych tytułach liczą się słowa, np. „fest” albo „koncert”.
+- Kategoria: najpierw ta, którą ten tytuł miał w tym miejscu i dniu tygodnia, potem słowa w tytule, potem zwyczaj miejsca w tym dniu, na końcu „Ogólne”.
 
 ### `service_songs` — Pieśni na nabożeństwie
 ```sql
@@ -227,6 +244,9 @@ song-steward/
 - Powitanie „Dzień dobry" + imię zalogowanego prowadzącego, chip lokalizacji, ikona ustawień.
 - **Nadchodzące nabożeństwa** (od dziś): jedno = karta, kilka = karuzela. Karta pokazuje „DZIŚ" albo „za N dni”, datę i godzinę, kategorię, lokalizację, prowadzącego i licznik „X zaśpiewanych / Y zaplanowanych”. „Otwórz” prowadzi do Live.
 - **Baner moderacji** „Moderacja tagów · N oczekujących zmian”, gdy jest coś do zatwierdzenia.
+- **Propozycje z kalendarza zboru** na najbliższe 7 dni stoją w tej samej karuzeli, z przerywanym obrysem i podpisem „Z kalendarza”. Z wybraną lokalizacją widać tylko propozycje z niej, bez lokalizacji ze wszystkich. Przycisk otwiera wypełniony formularz; nabożeństwo powstaje dopiero po „Utwórz i otwórz”. Od godziny przed spotkaniem do dwóch godzin po jego początku karta jest pierwsza i ma przycisk „Zaczynamy”, chyba że o tej porze jest już zapisane nabożeństwo.
+- Propozycja znika, gdy w tym samym miejscu i dniu jest nabożeństwo z godziną różną najwyżej o 60 minut, także dodane ręcznie. Nieprzyjęta znika po swoim dniu.
+- Gdy zbór przesunie spotkanie, z którego powstało nabożeństwo, pod kartami i na ekranie Live pojawia się „W kalendarzu jest teraz 19:30. Zmienić?”. „Zostaw” zamyka pytanie do następnej zmiany.
 - Przycisk **„Nowe nabożeństwo”** (arkusz NewServiceSheet).
 - **„Ostatnio odbyte”** — poziomy pasek do 10 ostatnich nabożeństw + kafelek „Więcej” (→ `/services`).
 - **„Najczęściej śpiewane”** — top 5 z RPC `get_top_sung`, zawężone tylko globalną lokalizacją.
@@ -245,6 +265,7 @@ song-steward/
 ### 5.3 Nabożeństwa (`/services`)
 
 - Nabożeństwa w globalnej lokalizacji: „Nadchodzące” od najbliższego (z dzisiejszym), niżej minione w miesiącach od najnowszego, z liczbą zaśpiewanych pieśni.
+- Pod nimi „Z kalendarza”: propozycje na najbliższe 30 dni, na początku trzy; tapnięcie otwiera wypełniony formularz.
 - Usuwanie jest w edycji nabożeństwa (ołówek na ekranie Live), z pytaniem.
 - „+” otwiera NewServiceSheet. Pozycja przewinięcia jest pamiętana w obrębie sesji.
 

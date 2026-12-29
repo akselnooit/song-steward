@@ -35,6 +35,17 @@ W panelu Tailscale wyłącz dla tej maszyny wygasanie klucza, inaczej aplikacja 
 
 `./set-secret.sh telegram`, `./set-secret.sh google`, `./set-secret.sh supabase`. Wpisuje je właściciel, nigdy przez czat.
 
+## Kalendarz zboru
+
+Aurora na tym samym serwerze wysyła spotkania na `/api/calendar`, a aplikacja pokazuje je jako propozycje nabożeństw.
+Klucz wynika z `JWT_SECRET`; ta komenda go wypisuje, a w `.env` Aurory trafia do `SONG_STEWARD_CALENDAR_KEY`:
+
+```bash
+docker compose exec -T web node server/calendar-key.ts
+```
+
+Miejsce wpisane w Aurorze przy kalendarzu musi mieć taką samą nazwę jak lokalizacja w Song Steward.
+
 ## Kopie
 
 Co noc i przed każdą nową wersją, 30 dni wstecz. Przywrócenie nadpisuje obecne dane:

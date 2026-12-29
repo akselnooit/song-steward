@@ -1,13 +1,13 @@
 import { useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus } from 'lucide-react'
+import { CalendarDays, Plus } from 'lucide-react'
 import { LocationChip, Waiting } from '../components/ui'
 import { NewServiceSheet } from '../components/NewServiceSheet'
-import { useServices, useLocations, useSungServiceSongs } from '../lib/queries'
+import { useServices, useLocations, useOpenSuggestions, useSungServiceSongs } from '../lib/queries'
 import { useCurrentUser } from '../hooks/useCurrentUser'
 import { useLocationFilter } from '../hooks/useLocationFilter'
 import { useScrollRestore } from '../hooks/useScrollRestore'
-import type { ServiceWithRefs } from '../lib/types'
+import type { ServiceSuggestion, ServiceWithRefs } from '../lib/types'
 import { formatTimePL, monthPL, shortMonthPL, todayStr, weekdayPL } from '../lib/dates'
 import { groupServices } from '../lib/serviceList'
 
@@ -34,11 +34,31 @@ function ServiceRow({ service, isToday, ahead, sung, onClick }: {
   )
 }
 
+/** Spotkanie z kalendarza zboru; tapnięcie otwiera wypełniony formularz. */
+function SuggestionRow({ suggestion: s, onClick }: { suggestion: ServiceSuggestion; onClick: () => void }) {
+  return (
+    <button className="svc-row suggested" onClick={onClick}>
+      <span className="svc-day"><b>{Number(s.date.slice(8))}</b><span>{shortMonthPL(s.date)}</span></span>
+      <span style={{ flex: 1, minWidth: 0 }}>
+        <span className="svc-row-title">{s.category?.name ?? s.title}</span>
+        <span className="svc-row-sub">{`${weekdayPL(s.date)} ${formatTimePL(s.start_time)} · ${s.location.name}`}</span>
+      </span>
+      <Plus size={20} strokeWidth={1.9} aria-hidden style={{ flexShrink: 0, color: 'var(--accent)' }} />
+    </button>
+  )
+}
+
+/** Tyle propozycji widać od razu, żeby nie spychały minionych nabożeństw. */
+const FIRST_SUGGESTIONS = 3
+
 export function Services() {
   const navigate = useNavigate()
   const { leader } = useCurrentUser()
   const [locationId] = useLocationFilter()
-  const [newOpen, setNewOpen] = useState(false)
+  // Otwarty arkusz nowego nabożeństwa; z propozycją jest od razu wypełniony.
+  const [adding, setAdding] = useState<{ suggestion?: ServiceSuggestion } | null>(null)
+  const [allSuggestions, setAllSuggestions] = useState(false)
+  const suggestions = useOpenSuggestions()
   const screenRef = useRef<HTMLDivElement>(null)
 
   const { data: services } = useServices(locationId)
@@ -76,7 +96,7 @@ export function Services() {
         <h1>Nabożeństwa</h1>
         <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
           <LocationChip value={locationName} onClick={() => navigate('/settings', { state: { tab: 'filters', highlight: 'location' } })} />
-          <button className="icon-btn main" aria-label="Nowe nabożeństwo" onClick={() => setNewOpen(true)}>
+          <button className="icon-btn main" aria-label="Nowe nabożeństwo" onClick={() => setAdding({})}>
             <Plus size={22} strokeWidth={2} />
           </button>
         </div>
@@ -89,6 +109,25 @@ export function Services() {
           </div>
         )}
         {upcoming.length > 0 && section('Nadchodzące', upcoming)}
+        {suggestions.length > 0 && (
+          <section>
+            <div className="sec-h">
+              <h2 className="month-h" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <CalendarDays size={17} strokeWidth={1.8} /> Z kalendarza
+              </h2>
+            </div>
+            <div className="card list-rows suggested" style={{ overflow: 'hidden' }}>
+              {suggestions.slice(0, allSuggestions ? undefined : FIRST_SUGGESTIONS).map(s => (
+                <SuggestionRow key={s.key} suggestion={s} onClick={() => setAdding({ suggestion: s })} />
+              ))}
+            </div>
+            {suggestions.length > FIRST_SUGGESTIONS && (
+              <button className="link-btn" aria-expanded={allSuggestions} onClick={() => setAllSuggestions(on => !on)}>
+                {allSuggestions ? 'Pokaż mniej' : `Pokaż wszystkie (${suggestions.length})`}
+              </button>
+            )}
+          </section>
+        )}
         {months.map(m => section(monthPL(m.month), m.services))}
         {locationId && (
           <div className="hint" style={{ justifyContent: 'center', marginTop: 14, width: '100%' }}>
@@ -98,9 +137,10 @@ export function Services() {
       </div>
 
       <NewServiceSheet
-        open={newOpen}
-        onClose={() => setNewOpen(false)}
+        open={adding !== null}
+        onClose={() => setAdding(null)}
         defaultLeaderId={leader?.id}
+        suggestion={adding?.suggestion}
       />
     </div>
   )

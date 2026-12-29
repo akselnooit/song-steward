@@ -8,6 +8,7 @@ import {
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
 import { MetaChip, LineMatch, Sheet } from '../components/ui'
+import { MovedNotice } from '../components/MovedNotice'
 import { ServiceForm } from '../components/ServiceForm'
 import { UndoToast, useUndoToast } from '../components/UndoToast'
 import { NotesStatus } from '../components/NotesStatus'
@@ -387,6 +388,7 @@ export function Live() {
       </div>
 
       <div className="screen-pad" style={{ paddingTop: 16 }}>
+        {service && <MovedNotice service={service} />}
         {/* notes */}
         <div className="t-label" style={{ marginBottom: 7 }}>Notatki</div>
         {/* Podglądem jest DIV z całą treścią — nie ma w nim karetki, więc rosnąca
