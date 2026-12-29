@@ -1,5 +1,6 @@
 export { TagPill } from './TagPill'
 export { SongCard } from './SongCard'
+export { LineMatch } from './LineMatch'
 export { CatBlock } from './CatBlock'
 export { Sheet } from './Sheet'
 export { LocationChip } from './LocationChip'

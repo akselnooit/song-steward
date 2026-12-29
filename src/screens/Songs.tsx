@@ -6,7 +6,7 @@ import { useAllSongsForSearch, useSongStats } from '../lib/queries/songs'
 import { useCollections, useTags, useTagCategories, useTodayServiceSongIds, useLocations } from '../lib/queries'
 import { useSongOverlay } from '../contexts/SongOverlayContext'
 import { useLocationFilter } from '../hooks/useLocationFilter'
-import { filterSongs, fold } from '../lib/search'
+import { filterSongs, fold, lineHit } from '../lib/search'
 import { countTags, matchesTags, sortSongs, type SongStat, type SortMode } from '../lib/songList'
 import { collectionClass } from '../lib/utils'
 import { agoLabelPL } from '../lib/dates'
@@ -273,7 +273,7 @@ export function Songs() {
             <span className="field-ico"><Search size={18} strokeWidth={1.7} /></span>
             <input
               className="field field-has-right"
-              placeholder="Szukaj: tytuł, autor, numer lub tag"
+              placeholder="Tytuł, wers, autor, numer lub tag"
               value={q}
               onChange={e => setQ(e.target.value)}
               autoComplete="off"
@@ -352,6 +352,7 @@ export function Songs() {
                 collection={s.collection.short_name}
                 number={s.number}
                 title={s.title}
+                hit={lineHit(s, q)}
                 // W trybach statystycznych autor ustępuje miejsca znacznikowi:
                 // liczy się „która pieśń i jak dawno", a tytuł ma się zmieścić w wierszu.
                 author={sort === 'number' ? (s.author ?? '') : ''}

@@ -1,15 +1,18 @@
 import { useMemo } from 'react'
-import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { queryOptions, useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { db } from '../db'
 import { compareServices } from '../dates'
 import { songStats } from '../songList'
 import { tagsQuery } from './dictionaries'
 import { qk } from './keys'
 import { useServices, useSungServiceSongs } from './services'
+import { quietRetry } from './writes'
+import type { SongLine } from '../search'
 import type { SongWithCollection, SongDetail } from '../types'
 
 export interface SongForSearch extends SongWithCollection {
   tagIds: string[]
+  lines: SongLine[]
 }
 
 /**
@@ -51,7 +54,7 @@ export const songsForSearchQuery = queryOptions({
     const [songsRes, tagRows] = await Promise.all([
       db
         .from('songs')
-        .select('id, collection_id, number, title, author, author_image, original_key, minor, collection:collections(id, name, short_name)')
+        .select('id, collection_id, number, title, author, author_image, original_key, minor, collection:collections(id, name, short_name), lines:song_lines(part, language, text)')
         .order('number'),
       fetchAllSongTags(),
     ])
@@ -64,7 +67,7 @@ export const songsForSearchQuery = queryOptions({
       tagMap.set(song_id, arr)
     }
 
-    return (songsRes.data as unknown as SongWithCollection[]).map(s => ({
+    return (songsRes.data as unknown as Omit<SongForSearch, 'tagIds'>[]).map(s => ({
       ...s,
       tagIds: tagMap.get(s.id) ?? [],
     })) as SongForSearch[]
@@ -72,6 +75,39 @@ export const songsForSearchQuery = queryOptions({
   staleTime: 1000 * 60 * 5,
 })
 export const useAllSongsForSearch = () => useQuery(songsForSearchQuery)
+
+/** Zmienione wersy do szukania przy jednej pieśni. Pusty tekst usuwa wers. */
+export function useSaveSongLines() {
+  const qc = useQueryClient()
+  const show = (songId: string, lines: SongLine[]) =>
+    qc.setQueryData(songsForSearchQuery.queryKey, songs => songs?.map(s => s.id === songId ? { ...s, lines } : s))
+
+  return useMutation({
+    scope: { id: 'song-lines' },
+    ...quietRetry,
+    meta: { failed: 'Nie zapisano wersów', retry: true },
+    mutationFn: async ({ song_id, lines }: { song_id: string; lines: SongLine[] }) => {
+      const kept = lines.filter(l => l.text)
+      if (kept.length > 0) {
+        const { error } = await db.from('song_lines').upsert(kept.map(l => ({ song_id, ...l })))
+        if (error) throw error
+      }
+      for (const { part, language } of lines.filter(l => !l.text)) {
+        const { error } = await db.from('song_lines').delete().match({ song_id, part, language })
+        if (error) throw error
+      }
+    },
+    onMutate: async ({ song_id, lines }) => {
+      await qc.cancelQueries({ queryKey: songsForSearchQuery.queryKey })
+      const before = qc.getQueryData(songsForSearchQuery.queryKey)?.find(s => s.id === song_id)?.lines ?? []
+      const untouched = before.filter(old => !lines.some(l => l.part === old.part && l.language === old.language))
+      show(song_id, [...untouched, ...lines.filter(l => l.text)])
+      return { before }
+    },
+    onError: (_err, { song_id }, ctx) => { if (ctx) show(song_id, ctx.before) },
+    onSettled: () => qc.invalidateQueries({ queryKey: songsForSearchQuery.queryKey }),
+  })
+}
 
 /** Pieśń złożona z tego, co już jest w telefonie. Nie wiadomo z tego, kto dodał tag, więc tagi nie mają koloru źródła. */
 function songFromList(qc: QueryClient, songId: string): SongDetail | undefined {

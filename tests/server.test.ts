@@ -338,6 +338,28 @@ test('nabożeństwo: cofnięcie przywraca pieśń usuniętą i oznaczoną jako z
   assert.deepEqual(await rows(), [planned])
 })
 
+test('wersy do szukania: jeden na część i język, krótkie, razem ze śpiewnikiem', async () => {
+  const { browser } = await admin()
+  const one = { prefer: 'return=representation', accept: 'application/vnd.pgrst.object+json' }
+  const add = async (table: string, row: object) => (await browser.call('POST', `/rest/v1/${table}`, row, one)).data
+  const mark = Date.now()
+  const collection = await add('collections', { name: `Wersy ${mark}`, short_name: `W${mark}` })
+  const song = await add('songs', { collection_id: collection.id, number: 1, title: 'Pieśń' })
+  const save = async (rows: object[]) => (await browser.call('POST', '/rest/v1/song_lines', rows, { prefer: 'resolution=merge-duplicates' })).status
+  const lines = async () => (await browser.call('GET', `/rest/v1/songs?id=eq.${song.id}&select=id,lines:song_lines(part,language,text)`)).data[0].lines
+  const chorus = { song_id: song.id, part: 'chorus', language: 'no' }
+
+  assert.deepEqual(await lines(), [])
+  assert.ok(await save([{ ...chorus, text: 'Første' }]) < 300)
+  assert.ok(await save([{ ...chorus, text: 'Andre' }]) < 300)
+  assert.deepEqual(await lines(), [{ part: 'chorus', language: 'no', text: 'Andre' }])
+  assert.equal(await save([{ ...chorus, text: 'x'.repeat(121) }]), 400)   // całego tekstu pieśni nie da się tu wkleić
+  assert.equal(await save([{ ...chorus, text: '  ' }]), 400)
+  await browser.call('DELETE', `/rest/v1/song_lines?song_id=eq.${song.id}&part=eq.chorus&language=eq.no`)
+  assert.deepEqual(await lines(), [])
+  assert.ok((await new Browser().call('GET', '/rest/v1/song_lines')).status >= 400)
+})
+
 test('propozycje AI: działają od razu, a decyzja i cofnięcie zmieniają tagi', async () => {
   const { browser } = await admin()
   const one = { prefer: 'return=representation', accept: 'application/vnd.pgrst.object+json' }

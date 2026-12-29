@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { filterSongs, fold, rankSongs } from '../../src/lib/search.ts'
+import { filterSongs, fold, lineHit, rankSongs, type SongLine } from '../../src/lib/search.ts'
 
 const song = (short_name: string, number: number, title: string, author: string | null = null) =>
   ({ number, title, author, collection: { short_name } })
@@ -44,4 +44,36 @@ test('szukanie: puste pole niczego nie proponuje i niczego nie odsiewa', () => {
   assert.deepEqual(find('  '), [])
   assert.equal(filterSongs(songs, ' ').length, songs.length)
   assert.deepEqual(ids(filterSongs(songs, 'zrodl')), ['KM12', 'DP112', 'DP7'])
+})
+
+// Wersy zmyślone: repozytorium jest publiczne, więc nie ma tu prawdziwych tekstów.
+const line = (part: SongLine['part'], language: SongLine['language'], text: string): SongLine => ({ part, language, text })
+const withLines = [
+  { ...song('DP', 1, 'Rower stoi w sieni'), lines: [line('verse', 'no', 'Sykkelen står i gangen, så grønn og fin'), line('chorus', 'pl', 'Hej, jedziemy nad jezioro!')] },
+  { ...song('DP', 2, 'Jezioro o świcie'), lines: [line('chorus', 'no', 'Ærlig talt, båten er grønn')] },
+  { ...song('DP', 3, 'Kawa stygnie'), lines: [] },
+]
+const findLine = (q: string) => ids(rankSongs(withLines, q, byNumber))
+const marked = (q: string, i: number) => lineHit(withLines[i], q)?.pieces.filter(p => p.hit).map(p => p.text)
+
+test('szukanie: norweski początek i refren, bez przecinków i norweskich znaków', () => {
+  assert.deepEqual(findLine('sykkelen star i gangen sa gronn'), ['DP1'])
+  assert.deepEqual(findLine('hej jedziemy'), ['DP1'])
+  assert.deepEqual(findLine('aerlig talt baten'), ['DP2'])
+  assert.deepEqual(ids(filterSongs(withLines, 'grønn')), ['DP1', 'DP2'])
+})
+
+test('szukanie: tytuł jest przed wersem, a dwie litery nie wystarczą, żeby trafić w wers', () => {
+  assert.deepEqual(findLine('jezioro'), ['DP2', 'DP1'])
+  assert.deepEqual(findLine('sy'), [])
+  assert.deepEqual(findLine('ykkelen'), [])   // wers liczy się od początku słowa
+})
+
+test('szukanie: pokazuje trafiony wers, ale tylko gdy to nie tytuł pasuje najlepiej', () => {
+  assert.deepEqual(marked('star i gang', 0), ['står', 'i', 'gangen'])
+  assert.equal(lineHit(withLines[0], 'nad jezioro')?.part, 'chorus')
+  assert.equal(lineHit(withLines[0], 'nad jezioro')?.pieces.map(p => p.text).join(''), 'Hej, jedziemy nad jezioro!')
+  assert.equal(lineHit(withLines[1], 'jezioro'), null)
+  assert.equal(lineHit(withLines[0], ''), null)
+  assert.equal(lineHit(withLines[2], 'kawa'), null)
 })

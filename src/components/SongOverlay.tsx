@@ -1,11 +1,12 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { ChevronLeft, Tag, Pencil, History, Bookmark, Check, Calendar, ChevronRight, ChevronDown, User, Undo2, X, Sparkles } from 'lucide-react'
+import { ChevronLeft, Tag, Pencil, History, Bookmark, Check, Calendar, ChevronRight, ChevronDown, User, Undo2, X, Sparkles, Search } from 'lucide-react'
 import { TagPill, CatBlock, Sheet } from './ui'
 import { TagInfoSheet } from './TagInfo'
+import { SearchLinesSheet } from './SearchLinesSheet'
 import { useSongOverlay } from '../contexts/SongOverlayContext'
-import { useSongDetail, useSongHistory, useAddSongTag, useRemoveSongTag, useRestoreTag, useDecideProposals } from '../lib/queries'
+import { useAllSongsForSearch, useSongDetail, useSongHistory, useAddSongTag, useRemoveSongTag, useRestoreTag, useDecideProposals } from '../lib/queries'
 import { useTagCategories, useTags, useService, useServices, useAddServiceSong, useMarkSongSung, useServiceSongs, useTodayServiceSongIds } from '../lib/queries'
 import { useLocationFilter } from '../hooks/useLocationFilter'
 import { useWakeLock } from '../hooks/useWakeLock'
@@ -13,6 +14,7 @@ import { keyLabel, collectionClass, songTreasuresUrl } from '../lib/utils'
 import songTreasuresIcon from '../assets/song-treasures-icon.png'
 import { compareServices, formatDateWithYearPL, formatTimePL, todayStr } from '../lib/dates'
 import { nextOrder } from '../lib/setlist'
+import { isEditableTarget } from '../lib/gestures'
 
 // Data z godziną — w tym arkuszu wybiera się KONKRETNE nabożeństwo, więc dwa
 // tego samego dnia muszą być rozróżnialne.
@@ -26,6 +28,8 @@ export function SongOverlay() {
   const { songId, preferredServiceId, closeSong, goPrev, goNext, canGoPrev, canGoNext } = useSongOverlay()
   const [locationId] = useLocationFilter()
   const { data: song, complete } = useSongDetail(songId)
+  const { data: allSongs } = useAllSongsForSearch()
+  const searchLines = allSongs?.find(s => s.id === songId)?.lines
   // Nabożeństwo wskazane przez ekran wywołujący. Dociągamy je osobno (a nie
   // szukamy w `services`), bo może być przeszłe albo z innej lokalizacji niż
   // globalny filtr — a i tak jest już w cache'u, jeśli przyszliśmy z ekranu Live.
@@ -53,6 +57,7 @@ export function SongOverlay() {
   const [tagSheetOpen, setTagSheetOpen] = useState(false)
   const [openTagCatId, setOpenTagCatId] = useState<string | null>(null)
   const [infoTagId, setInfoTagId] = useState<string | null>(null)
+  const [linesOpen, setLinesOpen] = useState(false)
   const sheetRef = useRef<HTMLDivElement>(null)
   const sheetBodyRef = useRef<HTMLDivElement>(null)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -77,13 +82,14 @@ export function SongOverlay() {
   const { data: selectedServiceSongs = [] } = useServiceSongs(selectedService?.id ?? null)
 
   // Nowa pieśń → reset do najbliższego; zmiana celu → reset potwierdzeń/komunikatów.
-  useEffect(() => { setSelectedServiceId(null); setConfirmSung(false); setToast(null); setTagSheetOpen(false); setOpenTagCatId(null); setInfoTagId(null); setServiceSheetOpen(false) }, [songId])
+  useEffect(() => { setSelectedServiceId(null); setConfirmSung(false); setToast(null); setTagSheetOpen(false); setOpenTagCatId(null); setInfoTagId(null); setServiceSheetOpen(false); setLinesOpen(false) }, [songId])
   useEffect(() => { setToast(null) }, [selectedServiceId])
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current) }, [])
 
   useEffect(() => {
     if (!songId) return
     const onKey = (e: KeyboardEvent) => {
+      if (isEditableTarget(e.target)) return   // strzałki w polu przesuwają kursor, a nie pieśń
       if (e.key === 'Escape') closeSong()
       if (e.key === 'ArrowLeft') goPrev()
       if (e.key === 'ArrowRight') goNext()
@@ -348,6 +354,17 @@ export function SongOverlay() {
             </button>
           </div>
 
+          <div style={{ marginTop: 10 }}>
+            <button
+              className="btn btn-ghost btn-block"
+              style={{ justifyContent: 'flex-start', gap: 8 }}
+              disabled={!searchLines}
+              onClick={() => setLinesOpen(true)}
+            >
+              <Search size={15} strokeWidth={1.7} /> Wersy do szukania
+            </button>
+          </div>
+
           {/* open in Song Treasures — universal/app link otwiera natywną apkę na telefonie */}
           <div style={{ marginTop: 10 }}>
             <a
@@ -484,6 +501,9 @@ export function SongOverlay() {
           </div>
         )}
       </div>
+
+      <SearchLinesSheet open={linesOpen} onClose={() => setLinesOpen(false)} songId={song.id} title={song.title}
+        lines={searchLines ?? []} onSaved={() => { setLinesOpen(false); showToast('Zapisano wersy') }} />
 
       <TagInfoSheet tagId={infoTagId} proposal={infoTagId ? currentTags.get(infoTagId)?.proposal : null}
         onClose={() => setInfoTagId(null)}

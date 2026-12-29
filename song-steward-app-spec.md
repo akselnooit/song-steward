@@ -106,6 +106,17 @@ accepted BOOLEAN                      -- NULL = czeka na decyzję
 ```
 Propozycja działa od razu: `add` wstawia tag ze źródłem `ai`, a `remove` ustawia `pending_removal`. Odrzuconej AI nie proponuje drugi raz.
 
+### `song_lines` — Wersy do szukania
+```sql
+song_id UUID → songs ON DELETE CASCADE,
+part     TEXT CHECK (part IN ('verse','chorus')),   -- pierwsza zwrotka albo refren
+language TEXT CHECK (language IN ('pl','no')),
+text TEXT NOT NULL,                                 -- jeden wers, najwyżej 120 znaków
+created_at TIMESTAMPTZ,
+PRIMARY KEY (song_id, part, language)
+```
+Limit pilnuje, żeby nie trafił tu cały tekst pieśni: na to potrzebna jest zgoda wydawcy. Norweskie początki to norweskie tytuły z Song Treasures.
+
 ### `locations`, `service_categories` — Słowniki
 ```sql
 id UUID PK, name TEXT NOT NULL UNIQUE, created_at TIMESTAMPTZ
@@ -204,7 +215,7 @@ song-steward/
 - **Globalny filtr lokalizacji** (`localStorage['ss_location_id']`) — jedno źródło prawdy dla całej aplikacji, synchronizowane między kartami. Chip lokalizacji: bez filtra = ikona pinezki, z filtrem = chip z nazwą; tap → Ustawienia → Preferencje.
 - **SongOverlay** — globalny arkusz z podglądem pieśni, otwierany z każdej listy (nigdy osobna strona `/songs/:id`); patrz §5.6.
 - **SyncIndicator** — cienki pasek „zapisywanie" (po 400 ms trwania zapisu) i komunikat, czego nie zapisano, z przyciskiem „Ponów". Bez zasięgu pokazuje pastylkę „Brak zasięgu”, a gdy coś czeka na wysłanie, prosi, żeby nie zamykać aplikacji. Zapisy pieśni i tagów widać na ekranie od razu; przy zerwanym połączeniu aplikacja sama próbuje jeszcze dwa razy.
-- **Szukanie** (`src/lib/search.ts`) — bez polskich znaków („zrodlo"), zbiór z numerem („km 12", „KM12", „nhv 3" = NDP), słowa w dowolnej kolejności. Dokładny numer i początek tytułu są pierwsze.
+- **Szukanie** (`src/lib/search.ts`) — bez polskich znaków („zrodlo"), zbiór z numerem („km 12", „KM12", „nhv 3" = NDP), słowa w dowolnej kolejności, przecinki bez znaczenia. Dokładny numer i początek tytułu są pierwsze. Od trzech liter szuka też w wersach z `song_lines` (norweski początek, refren). Gdy to wers pasuje najlepiej, widać go pod tytułem z wyróżnionymi słowami.
 - **Cofanie** (`UndoToast`) — po dodaniu, oznaczeniu i usunięciu pieśni oraz po decyzji o propozycjach AI, przez 8 s.
 - **Kolory** — paleta „Nocny granat” (tokeny w `src/index.css`). Napisy mają kontrast co najmniej 4,5 : 1.
 - **Ekran awarii** (`ErrorScreen`) — po polsku, z przyciskiem „Otwórz ponownie". Kasuje też kopię danych w telefonie, bo to ona mogła wywołać awarię.
@@ -221,7 +232,7 @@ song-steward/
 
 ### 5.2 Pieśni (`/songs`)
 
-- Wyszukiwarka „Szukaj: tytuł, autor, numer lub tag” (fragment tytułu, autora lub numeru).
+- Wyszukiwarka „Tytuł, wers, autor, numer lub tag”.
 - **Sortowanie:** „Numer” (kolejność zbiorów DP → KM → pozostałe), „Dawno” (najpierw nigdy nieśpiewane, potem najdawniej śpiewane), „Często” (liczba zaśpiewań malejąco). W trybach statystyk zamiast autora i tonacji widać `N×`, „nigdy” albo względny czas. Statystyki uwzględniają globalną lokalizację i są **liczone na telefonie** (z `service_songs` + `services`).
 - **„Zawęź”** — do 12 podpowiedzi tagów: bez wpisanego tekstu najczęstsze tagi wśród wyników; z tekstem tagi pasujące nazwą. Wybór tagu kasuje wpisany tekst, jeśli był częścią nazwy tagu.
 - **Arkusz „Filtry”**: zbiory oraz tagi pogrupowane w kategorie (akordeon, kłódka przy kategoriach tylko do odczytu). Tagi include = **AND**, exclude = **NOT**.
@@ -243,7 +254,7 @@ song-steward/
 - Ekran nie gaśnie (Wake Lock). Strzałki lub swipe w poziomie przełączają między nabożeństwami, jeśli weszliśmy z listy.
 - Ołówek → edycja nabożeństwa (te same pola co przy tworzeniu) i „Usuń nabożeństwo”.
 - **Notatki** — tap otwiera pełnoekranowy edytor. Autozapis (po 2,5 s bez pisania, najrzadziej co 10 s w trakcie, ponawianie, zapis przy zamknięciu/ukryciu aplikacji). Szkic trzymany lokalnie w `ss-notes-draft:<id>` i przywracany, jeśli nie trafił do bazy.
-- **„Dodaj pieśń: tytuł lub numer”** — 4 najlepsze wyniki; zakładka = zaplanuj, ✓ = zaśpiewana, tap = SongOverlay.
+- **„Dodaj pieśń: tytuł, wers lub numer”** — 4 najlepsze wyniki; zakładka = zaplanuj, ✓ = zaśpiewana, tap = SongOverlay.
 - Wiersz pieśni: zbiór z numerem, tonacja, tytuł. Po prawej najwyżej jeden przycisk.
 - **„Zaplanowane”** — przeciąganie (przytrzymanie 400 ms na dotyku), ✓ przenosi do zaśpiewanych.
 - **„Usuń z listy…”** — zamienia przyciski po prawej na ✗ w obu listach, „Gotowe” kończy. Osobny tryb, bo ✗ obok ✓ łatwo było trafić przez pomyłkę.
@@ -272,6 +283,7 @@ song-steward/
 - Karta nabożeństwa („Najbliższe nabożeństwo” / „Nabożeństwo”) z przyciskami „Zaplanuj” i „Zaśpiewana”; przy kilku nadchodzących — „Wybierz nabożeństwo”.
 - Dotknięcie tagu pokazuje jego opis, a przy propozycji AI także powód i przyciski „Odrzuć” i „Zatwierdź”.
 - **„Edytuj tagi”**: dodanie tworzy tag `source = 'user'`; usunięcie tagu `user` kasuje go od razu; usunięcie tagu `confirmed`/`ai` tylko zgłasza `pending_removal` (przekreślony, do moderacji). Kategorie tylko do odczytu trzęsą się przy tapnięciu.
+- **„Wersy do szukania”**: pierwszy wers refrenu po polsku i norwesku oraz początek pieśni, jeśli jest inny niż tytuł. Poza tym arkuszem widać je tylko w wynikach szukania.
 - **„Otwórz w Song Treasures”** — link `https://songtreasures.app/songs/<zbiór>/<numer>`.
 - **„Historia śpiewania”** — do 20 ostatnich zaśpiewań (w globalnej lokalizacji); tap otwiera to nabożeństwo.
 - Ekran nie gaśnie, gdy overlay jest otwarty.

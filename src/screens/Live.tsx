@@ -7,7 +7,7 @@ import {
 } from '@dnd-kit/core'
 import { SortableContext, arrayMove, useSortable, verticalListSortingStrategy } from '@dnd-kit/sortable'
 import { CSS } from '@dnd-kit/utilities'
-import { MetaChip, Sheet } from '../components/ui'
+import { MetaChip, LineMatch, Sheet } from '../components/ui'
 import { ServiceForm } from '../components/ServiceForm'
 import { UndoToast, useUndoToast } from '../components/UndoToast'
 import { NotesStatus } from '../components/NotesStatus'
@@ -22,7 +22,7 @@ import {
 } from '../lib/queries'
 import { useAllSongsForSearch } from '../lib/queries/songs'
 import type { ServiceSongWithSong, ServiceWithRefs } from '../lib/types'
-import { rankSongs } from '../lib/search'
+import { lineHit, rankSongs } from '../lib/search'
 import { inOrder, nextOrder, orderChanges } from '../lib/setlist'
 import { collectionClass, compareSongs, keyLabel } from '../lib/utils'
 import { inHorizontalScroller, isEditableTarget } from '../lib/gestures'
@@ -409,7 +409,7 @@ export function Live() {
             <span className="field-ico"><Search size={18} strokeWidth={1.7} /></span>
             <input
               className="field"
-              placeholder="Dodaj pieśń: tytuł lub numer"
+              placeholder="Dodaj pieśń: tytuł, wers lub numer"
               value={searchQ}
               onChange={e => setSearchQ(e.target.value)}
               autoComplete="off"
@@ -433,7 +433,7 @@ export function Live() {
                   style={{ padding: '10px 12px', cursor: 'pointer' }}
                   onClick={() => openSong(s.id, searchResults.map(r => r.id), serviceId ?? null)}
                 >
-                  <div className="meta"><SongLines song={s} /></div>
+                  <div className="meta"><SongLines song={s} /><LineMatch hit={lineHit(s, searchQ)} /></div>
                   <button className={`mini-btn${shakePlannedId === s.id ? ' shake' : ''}`} aria-label={`Zaplanuj: ${s.title}`}
                     onClick={e => { e.stopPropagation(); handleAddSong(s.id, 'planned') }}>
                     <Bookmark size={20} strokeWidth={1.8} />
