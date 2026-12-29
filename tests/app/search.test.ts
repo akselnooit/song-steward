@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { filterSongs, fold, lineHit, rankSongs, type SongLine } from '../../src/lib/search.ts'
+import { filterSongs, firstLine, fold, lineHit, rankSongs, type SongLine } from '../../src/lib/search.ts'
 
 const song = (short_name: string, number: number, title: string, author: string | null = null) =>
   ({ number, title, author, collection: { short_name } })
@@ -76,4 +76,9 @@ test('szukanie: pokazuje trafiony wers, ale tylko gdy to nie tytuł pasuje najle
   assert.equal(lineHit(withLines[1], 'jezioro'), null)
   assert.equal(lineHit(withLines[0], ''), null)
   assert.equal(lineHit(withLines[2], 'kawa'), null)
+})
+
+test('wklejona zwrotka: zostaje tylko pierwszy niepusty wers', () => {
+  assert.equal(firstLine('\r\n  Rower stoi, \r\na my idziemy\r\n'), 'Rower stoi,')
+  assert.equal(firstLine(' \n '), '')
 })

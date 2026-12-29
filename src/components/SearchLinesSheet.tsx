@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Sheet } from './ui'
+import { LineInput, Sheet } from './ui'
 import { useSaveSongLines } from '../lib/queries'
 import type { SongLine } from '../lib/search'
 
@@ -28,11 +28,8 @@ function LinesForm({ songId, title, lines, onSaved }: { songId: string; title: s
         Po tych wersach znajdzie pieśń wyszukiwarka. Wpisz tylko pierwszy wers, nie cały tekst.
       </p>
       {FIELDS.map((f, i) => (
-        <label key={f.label} style={{ display: 'block', marginBottom: 14 }}>
-          <span className="t-label" style={{ display: 'block', marginBottom: 6 }}>{f.label}</span>
-          <input className="field" style={{ paddingLeft: 14 }} lang={f.language} maxLength={120} autoComplete="off" enterKeyHint="done"
-            value={texts[i]} onChange={e => setTexts(all => all.map((t, j) => j === i ? e.target.value : t))} />
-        </label>
+        <LineInput key={f.label} label={f.label} lang={f.language}
+          value={texts[i]} onChange={text => setTexts(all => all.map((t, j) => j === i ? text : t))} />
       ))}
       <button className="btn btn-primary btn-block" style={{ marginTop: 6 }}>Zapisz</button>
     </form>

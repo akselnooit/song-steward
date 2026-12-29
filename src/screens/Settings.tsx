@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate, useLocation as useRouterLocation } from 'react-router-dom'
-import { ArrowLeft, Filter, ChevronRight, MapPin, Layers, User, Music, Tag, Bookmark, Plus, X, Pencil, Sun, Moon, Check, Lock, Sparkles, Users as UsersIcon, KeyRound } from 'lucide-react'
+import { ArrowLeft, Filter, ChevronRight, MapPin, Layers, User, Music, Tag, Bookmark, Plus, X, Pencil, Sun, Moon, Check, Lock, Sparkles, Users as UsersIcon, KeyRound, Search } from 'lucide-react'
 import { HRow, Sheet } from '../components/ui'
 import { PremiumThanks } from '../components/PremiumThanks'
 import { useTheme } from '../hooks/useTheme'
@@ -454,6 +454,25 @@ function PremiumBanner({ onOpen }: { onOpen: () => void }) {
   )
 }
 
+function AdminEntry({ icon, title, sub, count = 0, onClick }: { icon: React.ReactNode; title: string; sub: string; count?: number; onClick: () => void }) {
+  return (
+    <button className="card" style={{ width: '100%', textAlign: 'left', padding: 14, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }}
+      onClick={onClick}>
+      <div style={{ width: 38, height: 38, borderRadius: 'var(--r-md)', background: 'var(--accent-soft)', color: 'var(--accent)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
+        {icon}
+      </div>
+      <div style={{ flex: 1 }}>
+        <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--text)' }}>{title}</div>
+        <div className="count-line">{sub}</div>
+      </div>
+      {count > 0 && (
+        <span style={{ background: 'var(--accent)', color: 'var(--accent-contrast)', fontSize: 13.5, fontWeight: 700, padding: '3px 10px', borderRadius: 'var(--r-pill)' }}>{count}</span>
+      )}
+      <ChevronRight size={16} strokeWidth={1.7} style={{ color: 'var(--text-3)' }} />
+    </button>
+  )
+}
+
 // ── Settings screen ──────────────────────────────────────────────
 
 export function Settings() {
@@ -550,24 +569,16 @@ export function Settings() {
               </button>
             )}
 
-            {/* users — tylko administrator */}
+            {/* tylko administrator */}
             {user?.isAdmin && (
-              <button className="card" style={{ width: '100%', textAlign: 'left', padding: 14, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }}
-                onClick={() => navigate('/users')}>
-                <div style={{ width: 38, height: 38, borderRadius: 'var(--r-md)', background: 'var(--accent-soft)', color: 'var(--accent)', display: 'grid', placeItems: 'center', flexShrink: 0 }}>
-                  <UsersIcon size={19} strokeWidth={1.7} />
-                </div>
-                <div style={{ flex: 1 }}>
-                  <div style={{ fontWeight: 600, fontSize: 15, color: 'var(--text)' }}>Użytkownicy</div>
-                  <div className="count-line">{requestCount ? 'Ktoś czeka na akceptację' : 'Zaproszenia, konta i dostęp'}</div>
-                </div>
-                {requestCount > 0 && (
-                  <span style={{ background: 'var(--accent)', color: 'var(--accent-contrast)', fontSize: 13.5, fontWeight: 700, padding: '3px 10px', borderRadius: 'var(--r-pill)' }}>{requestCount}</span>
-                )}
-                <ChevronRight size={16} strokeWidth={1.7} style={{ color: 'var(--text-3)' }} />
-              </button>
+              <>
+                <AdminEntry icon={<UsersIcon size={19} strokeWidth={1.7} />} title="Użytkownicy" count={requestCount}
+                  sub={requestCount ? 'Ktoś czeka na akceptację' : 'Zaproszenia, konta i dostęp'} onClick={() => navigate('/users')} />
+                <AdminEntry icon={<Search size={19} strokeWidth={1.7} />} title="Refreny"
+                  sub="Wersy, po których znajdzie się pieśń" onClick={() => navigate('/choruses')} />
+                <BackupsCard />
+              </>
             )}
-            {user?.isAdmin && <BackupsCard />}
 
             {/* dictionaries */}
             <div className="t-label" style={{ marginBottom: 10 }}>Słowniki danych</div>

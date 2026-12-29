@@ -10,6 +10,7 @@ import { Live } from './screens/Live'
 import { Settings } from './screens/Settings'
 import { Moderation } from './screens/Moderation'
 import { Proposals } from './screens/Proposals'
+import { Choruses } from './screens/Choruses'
 import { Users } from './screens/Users'
 import { ErrorScreen } from './screens/ErrorScreen'
 
@@ -36,6 +37,7 @@ export const router = createHashRouter([
           { path: '/settings', element: <Settings /> },
           { path: '/moderation', element: <Moderation /> },
           { path: '/tag-proposals', element: <Proposals /> },
+          { path: '/choruses', element: <Choruses /> },
           { path: '/users', element: <Users /> },
         ],
       },

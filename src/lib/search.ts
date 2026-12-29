@@ -20,6 +20,9 @@ export function fold(text: string): string {
   return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l').replace(/ø/g, 'o').replace(/æ/g, 'ae')
 }
 
+/** Pierwszy niepusty wers wklejonego tekstu. */
+export const firstLine = (text: string) => text.split(/[\r\n]+/).map(l => l.trim()).find(Boolean) ?? ''
+
 /** Same słowa: z pamięci nikt nie wpisuje przecinków. */
 const plain = (text: string) => fold(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()
 

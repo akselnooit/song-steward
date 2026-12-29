@@ -63,7 +63,7 @@ export const persistOptions: Omit<PersistQueryClientOptions, 'queryClient'> = {
   persister,
   maxAge: KEEP,
   // Podnieś, gdy zmieni się kształt danych któregoś z zapytań wyżej: stara kopia zostanie pominięta.
-  buster: '2',
+  buster: '3',
   dehydrateOptions: {
     // Liczy się to, czy są dane, a nie czy ostatnie odświeżenie się udało: bez zasięgu właśnie się nie udaje.
     shouldDehydrateQuery: (query: Query) => query.state.data !== undefined && KEPT.has(query.queryKey[0]),

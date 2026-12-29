@@ -1,3 +1,4 @@
+import type { SongLine } from './search.ts'
 import { compareSongs } from './utils.ts'
 
 // Filtry, statystyki i porządek listy pieśni. Czyste funkcje: dostają dane, zwracają wynik.
@@ -50,6 +51,20 @@ export function sortSongs<T extends { id: string; number: number; collection: { 
   const last = (s: T) => stats.get(s.id)?.lastDate ?? ''
   return [...songs].sort((a, b) =>
     (mode === 'often' ? count(b) - count(a) : mode === 'rare' ? last(a).localeCompare(last(b)) : 0) || byNumber(a, b))
+}
+
+/**
+ * Pieśni bez refrenu do szukania, od najczęściej śpiewanych.
+ * Odłożone są na końcu, w kolejności odkładania, więc wracają same, gdy reszta jest gotowa.
+ */
+export function chorusQueue<T extends { id: string; number: number; collection: { short_name: string }; lines: SongLine[]; needs_chorus: boolean }>(
+  songs: T[], stats: ReadonlyMap<string, SongStat>, skipped: string[],
+): T[] {
+  const missing = sortSongs(songs.filter(s => s.needs_chorus && !s.lines.some(l => l.part === 'chorus')), 'often', stats)
+  return [
+    ...missing.filter(s => !skipped.includes(s.id)),
+    ...skipped.flatMap(id => missing.find(s => s.id === id) ?? []),
+  ]
 }
 
 /** Tagi pieśni od najczęstszego, razem z liczbą pieśni, które go mają. */

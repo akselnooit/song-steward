@@ -64,6 +64,7 @@ author_image TEXT,        -- URL zdjęcia autora (SongTreasures)
 author_id TEXT,           -- ID autora z SongTreasures
 original_key TEXT,        -- tonacja, np. "G", "Am"
 minor BOOLEAN,            -- true = mol, false = dur
+needs_chorus BOOLEAN NOT NULL DEFAULT true,  -- false = refrenu do szukania nie trzeba dopisywać
 created_at TIMESTAMPTZ,
 UNIQUE (collection_id, number)
 ```
@@ -210,7 +211,7 @@ song-steward/
 
 ### 5.0 Nawigacja i elementy wspólne
 
-- Trasy: `/login` (publiczna); za logowaniem: `/` (Pulpit), `/songs`, `/services`, `/live/:id`, `/settings`, `/moderation`, `/tag-proposals`. Stara trasa `/search` przekierowuje na `/songs`.
+- Trasy: `/login` (publiczna); za logowaniem: `/` (Pulpit), `/songs`, `/services`, `/live/:id`, `/settings`, `/moderation`, `/tag-proposals`, a tylko dla administratora `/users` i `/choruses`. Stara trasa `/search` przekierowuje na `/songs`.
 - Dolny pasek zakładek: **Pulpit**, **Pieśni**, **Nabożeństwa**. Ekrany Live, Ustawienia i Moderacja są bez paska.
 - **Globalny filtr lokalizacji** (`localStorage['ss_location_id']`) — jedno źródło prawdy dla całej aplikacji, synchronizowane między kartami. Chip lokalizacji: bez filtra = ikona pinezki, z filtrem = chip z nazwą; tap → Ustawienia → Preferencje.
 - **SongOverlay** — globalny arkusz z podglądem pieśni, otwierany z każdej listy (nigdy osobna strona `/songs/:id`); patrz §5.6.
@@ -283,7 +284,7 @@ song-steward/
 - Karta nabożeństwa („Najbliższe nabożeństwo” / „Nabożeństwo”) z przyciskami „Zaplanuj” i „Zaśpiewana”; przy kilku nadchodzących — „Wybierz nabożeństwo”.
 - Dotknięcie tagu pokazuje jego opis, a przy propozycji AI także powód i przyciski „Odrzuć” i „Zatwierdź”.
 - **„Edytuj tagi”**: dodanie tworzy tag `source = 'user'`; usunięcie tagu `user` kasuje go od razu; usunięcie tagu `confirmed`/`ai` tylko zgłasza `pending_removal` (przekreślony, do moderacji). Kategorie tylko do odczytu trzęsą się przy tapnięciu.
-- **„Wersy do szukania”**: pierwszy wers refrenu po polsku i norwesku oraz początek pieśni, jeśli jest inny niż tytuł. Poza tym arkuszem widać je tylko w wynikach szukania.
+- **„Wersy do szukania”** (przycisk widzi tylko administrator): pierwszy wers refrenu po polsku i norwesku oraz początek pieśni, jeśli jest inny niż tytuł. Poza tym arkuszem widać je tylko w wynikach szukania.
 - **„Otwórz w Song Treasures”** — link `https://songtreasures.app/songs/<zbiór>/<numer>`.
 - **„Historia śpiewania”** — do 20 ostatnich zaśpiewań (w globalnej lokalizacji); tap otwiera to nabożeństwo.
 - Ekran nie gaśnie, gdy overlay jest otwarty.
@@ -293,6 +294,7 @@ song-steward/
 **Zakładka „Zarządzanie”:**
 - Baner „Song Steward Premium” — makieta oferty (bez płatności), po kliknięciu podziękowanie i mini-gra „Echo melodii” (rekord w `ss-echo-best`).
 - Wejście do „Panelu moderacji” z licznikiem.
+- Tylko administrator widzi wejścia „Użytkownicy” i „Refreny” oraz kopie zapasowe.
 - **„Słowniki danych”** — dodawanie, zmiana nazwy i usuwanie: lokalizacje, kategorie nabożeństw, prowadzący muzykę, tagi. Zbiory pieśni i kategorie tagów tylko do odczytu. Usunięcie zawsze pyta i mówi, ilu pieśni lub nabożeństw dotyczy; lokalizacji i kategorii w użyciu nie da się usunąć.
 - „Wyloguj się”.
 
@@ -300,6 +302,14 @@ song-steward/
 - „Wygląd” — Jasny / Ciemny (`localStorage['ss-theme']`, domyślnie ciemny).
 - „Globalny filtr lokalizacji” — Wszystkie lub jedna lokalizacja.
 - „Wersja aplikacji” — na sztywno `v2.0` (niezwiązana z wykrywaniem aktualizacji).
+
+### 5.7a Refreny (`/choruses`, tylko administrator)
+
+Szybkie dopisywanie refrenów do szukania. Szuka po nich cały zespół, ale samych porządków nie widzi.
+
+- Jedna pieśń na ekranie, od najczęściej śpiewanych; w nagłówku, ile zostało. Na liście są pieśni bez refrenu w `song_lines` i z `needs_chorus = true`.
+- Karta pieśni, „Otwórz w Song Treasures”, pola na refren po polsku i norwesku. Wystarczy jedno. Z wklejonej zwrotki zostaje pierwszy wers.
+- „Zapisz i dalej”, „Nie trzeba” (bez refrenu albo refren zaczyna się jak tytuł) i „Później” (na koniec listy, `ss-chorus-skipped`). Każdą decyzję można cofnąć.
 
 ### 5.8 Logowanie (`/login`)
 

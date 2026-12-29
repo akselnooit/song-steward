@@ -358,6 +358,11 @@ test('wersy do szukania: jeden na część i język, krótkie, razem ze śpiewni
   await browser.call('DELETE', `/rest/v1/song_lines?song_id=eq.${song.id}&part=eq.chorus&language=eq.no`)
   assert.deepEqual(await lines(), [])
   assert.ok((await new Browser().call('GET', '/rest/v1/song_lines')).status >= 400)
+
+  // „Nie trzeba" na ekranie Refreny: pieśń znika z listy do dopisania.
+  assert.equal(song.needs_chorus, true)
+  await browser.call('PATCH', `/rest/v1/songs?id=eq.${song.id}`, { needs_chorus: false })
+  assert.equal((await browser.call('GET', `/rest/v1/songs?id=eq.${song.id}&select=needs_chorus`)).data[0].needs_chorus, false)
 })
 
 test('propozycje AI: działają od razu, a decyzja i cofnięcie zmieniają tagi', async () => {

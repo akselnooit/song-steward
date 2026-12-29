@@ -5,13 +5,14 @@ import { ChevronLeft, Tag, Pencil, History, Bookmark, Check, Calendar, ChevronRi
 import { TagPill, CatBlock, Sheet } from './ui'
 import { TagInfoSheet } from './TagInfo'
 import { SearchLinesSheet } from './SearchLinesSheet'
+import { SongTreasuresLink } from './SongTreasuresLink'
 import { useSongOverlay } from '../contexts/SongOverlayContext'
 import { useAllSongsForSearch, useSongDetail, useSongHistory, useAddSongTag, useRemoveSongTag, useRestoreTag, useDecideProposals } from '../lib/queries'
 import { useTagCategories, useTags, useService, useServices, useAddServiceSong, useMarkSongSung, useServiceSongs, useTodayServiceSongIds } from '../lib/queries'
+import { useCurrentUser } from '../hooks/useCurrentUser'
 import { useLocationFilter } from '../hooks/useLocationFilter'
 import { useWakeLock } from '../hooks/useWakeLock'
-import { keyLabel, collectionClass, songTreasuresUrl } from '../lib/utils'
-import songTreasuresIcon from '../assets/song-treasures-icon.png'
+import { keyLabel, collectionClass } from '../lib/utils'
 import { compareServices, formatDateWithYearPL, formatTimePL, todayStr } from '../lib/dates'
 import { nextOrder } from '../lib/setlist'
 import { isEditableTarget } from '../lib/gestures'
@@ -28,6 +29,7 @@ export function SongOverlay() {
   const { songId, preferredServiceId, closeSong, goPrev, goNext, canGoPrev, canGoNext } = useSongOverlay()
   const [locationId] = useLocationFilter()
   const { data: song, complete } = useSongDetail(songId)
+  const { user } = useCurrentUser()
   const { data: allSongs } = useAllSongsForSearch()
   const searchLines = allSongs?.find(s => s.id === songId)?.lines
   // Nabożeństwo wskazane przez ekran wywołujący. Dociągamy je osobno (a nie
@@ -354,36 +356,22 @@ export function SongOverlay() {
             </button>
           </div>
 
-          <div style={{ marginTop: 10 }}>
-            <button
-              className="btn btn-ghost btn-block"
-              style={{ justifyContent: 'flex-start', gap: 8 }}
-              disabled={!searchLines}
-              onClick={() => setLinesOpen(true)}
-            >
-              <Search size={15} strokeWidth={1.7} /> Wersy do szukania
-            </button>
-          </div>
+          {/* wersy dopisuje administrator, reszta zespołu tylko po nich szuka */}
+          {user?.isAdmin && (
+            <div style={{ marginTop: 10 }}>
+              <button
+                className="btn btn-ghost btn-block"
+                style={{ justifyContent: 'flex-start', gap: 8 }}
+                disabled={!searchLines}
+                onClick={() => setLinesOpen(true)}
+              >
+                <Search size={15} strokeWidth={1.7} /> Wersy do szukania
+              </button>
+            </div>
+          )}
 
-          {/* open in Song Treasures — universal/app link otwiera natywną apkę na telefonie */}
           <div style={{ marginTop: 10 }}>
-            <a
-              className="btn btn-treasures btn-block"
-              href={songTreasuresUrl(song.collection.short_name, song.number)}
-              target="_blank"
-              rel="noopener noreferrer"
-              style={{ justifyContent: 'flex-start', gap: 10 }}
-            >
-              <img
-                src={songTreasuresIcon}
-                alt=""
-                aria-hidden="true"
-                width={22}
-                height={22}
-                style={{ borderRadius: 5, flexShrink: 0 }}
-              />
-              Otwórz w Song Treasures
-            </a>
+            <SongTreasuresLink collection={song.collection.short_name} number={song.number} />
           </div>
 
           {/* tag editor sheet */}

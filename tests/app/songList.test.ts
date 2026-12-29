@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { countTags, matchesTags, songStats, sortSongs, type SongStat } from '../../src/lib/songList.ts'
+import type { SongLine } from '../../src/lib/search.ts'
+import { chorusQueue, countTags, matchesTags, songStats, sortSongs, type SongStat } from '../../src/lib/songList.ts'
 
 const set = (...ids: string[]) => new Set(ids)
 
@@ -60,6 +61,17 @@ test('kolejność: sortowanie nie zmienia listy, którą dostało', () => {
   const before = songs.map(s => s.id)
   order('often')
   assert.deepEqual(songs.map(s => s.id), before)
+})
+
+test('refreny do dopisania: od najczęściej śpiewanych, bez gotowych i niepotrzebnych, odłożone na końcu', () => {
+  const verse: SongLine = { part: 'verse', language: 'no', text: 'Vers' }, chorus: SongLine = { part: 'chorus', language: 'pl', text: 'Refren' }
+  const row = (s: typeof songs[number], lines: SongLine[] = [verse], needs_chorus = true) => ({ ...s, lines, needs_chorus })
+  const [sos1, km1, dp2, dp1] = songs
+  const queue = (rows: ReturnType<typeof row>[], skipped: string[] = []) => chorusQueue(rows, stats, skipped).map(s => s.id)
+
+  assert.deepEqual(queue([row(sos1), row(km1), row(dp2), row(dp1)]), ['km1', 'dp2', 'sos1', 'dp1'])
+  assert.deepEqual(queue([row(sos1), row(km1, [verse, chorus]), row(dp2, [], false), row(dp1)]), ['sos1', 'dp1'])
+  assert.deepEqual(queue([row(sos1), row(km1), row(dp2), row(dp1)], ['dp2', 'gotowa', 'km1']), ['sos1', 'dp1', 'dp2', 'km1'])
 })
 
 test('podpowiedzi: tagi od najczęstszego', () => {

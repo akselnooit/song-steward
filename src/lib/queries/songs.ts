@@ -13,6 +13,8 @@ import type { SongWithCollection, SongDetail } from '../types'
 export interface SongForSearch extends SongWithCollection {
   tagIds: string[]
   lines: SongLine[]
+  /** `false`: bez refrenu albo refren zaczyna się jak tytuł, więc nie ma czego dopisywać. */
+  needs_chorus: boolean
 }
 
 /**
@@ -54,7 +56,7 @@ export const songsForSearchQuery = queryOptions({
     const [songsRes, tagRows] = await Promise.all([
       db
         .from('songs')
-        .select('id, collection_id, number, title, author, author_image, original_key, minor, collection:collections(id, name, short_name), lines:song_lines(part, language, text)')
+        .select('id, collection_id, number, title, author, author_image, original_key, minor, needs_chorus, collection:collections(id, name, short_name), lines:song_lines(part, language, text)')
         .order('number'),
       fetchAllSongTags(),
     ])
@@ -76,11 +78,17 @@ export const songsForSearchQuery = queryOptions({
 })
 export const useAllSongsForSearch = () => useQuery(songsForSearchQuery)
 
+/** Zmiana jednej pieśni na liście w telefonie, zanim odpowie serwer. */
+const patchSong = (qc: QueryClient, songId: string, patch: Partial<SongForSearch>) =>
+  qc.setQueryData(songsForSearchQuery.queryKey, songs => songs?.map(s => s.id === songId ? { ...s, ...patch } : s))
+
+/** Cały śpiewnik to największe zapytanie, więc nie pobieramy go po każdym zapisie, tylko przy następnym wejściu na listę. */
+const refreshLater = (qc: QueryClient) =>
+  qc.invalidateQueries({ queryKey: songsForSearchQuery.queryKey, refetchType: 'none' })
+
 /** Zmienione wersy do szukania przy jednej pieśni. Pusty tekst usuwa wers. */
 export function useSaveSongLines() {
   const qc = useQueryClient()
-  const show = (songId: string, lines: SongLine[]) =>
-    qc.setQueryData(songsForSearchQuery.queryKey, songs => songs?.map(s => s.id === songId ? { ...s, lines } : s))
 
   return useMutation({
     scope: { id: 'song-lines' },
@@ -101,11 +109,31 @@ export function useSaveSongLines() {
       await qc.cancelQueries({ queryKey: songsForSearchQuery.queryKey })
       const before = qc.getQueryData(songsForSearchQuery.queryKey)?.find(s => s.id === song_id)?.lines ?? []
       const untouched = before.filter(old => !lines.some(l => l.part === old.part && l.language === old.language))
-      show(song_id, [...untouched, ...lines.filter(l => l.text)])
+      patchSong(qc, song_id, { lines: [...untouched, ...lines.filter(l => l.text)] })
       return { before }
     },
-    onError: (_err, { song_id }, ctx) => { if (ctx) show(song_id, ctx.before) },
-    onSettled: () => qc.invalidateQueries({ queryKey: songsForSearchQuery.queryKey }),
+    onError: (_err, { song_id }, ctx) => { if (ctx) patchSong(qc, song_id, { lines: ctx.before }) },
+    onSettled: () => refreshLater(qc),
+  })
+}
+
+/** Czy pieśń ma być na liście refrenów do dopisania. */
+export function useSetNeedsChorus() {
+  const qc = useQueryClient()
+  return useMutation({
+    scope: { id: 'song-lines' },
+    ...quietRetry,
+    meta: { failed: 'Nie zapisano zmiany przy refrenie', retry: true },
+    mutationFn: async ({ song_id, needs_chorus }: { song_id: string; needs_chorus: boolean }) => {
+      const { error } = await db.from('songs').update({ needs_chorus }).eq('id', song_id)
+      if (error) throw error
+    },
+    onMutate: async ({ song_id, needs_chorus }) => {
+      await qc.cancelQueries({ queryKey: songsForSearchQuery.queryKey })
+      patchSong(qc, song_id, { needs_chorus })
+    },
+    onError: (_err, { song_id, needs_chorus }) => patchSong(qc, song_id, { needs_chorus: !needs_chorus }),
+    onSettled: () => refreshLater(qc),
   })
 }
 
