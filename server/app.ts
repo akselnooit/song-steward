@@ -2,15 +2,19 @@ import { serveStatic } from '@hono/node-server/serve-static'
 import type { AuthenticationResponseJSON, RegistrationResponseJSON } from '@simplewebauthn/server'
 import { Hono, type Context } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
+import { cors } from 'hono/cors'
 import { secureHeaders } from 'hono/secure-headers'
 import { z } from 'zod'
 import { botName } from './bot.ts'
 import { calendarInput, isFromCalendar, receiveCalendar } from './calendar.ts'
+import { registerClient } from './clients.ts'
 import { config, isSecure } from './config.ts'
 import { hashOf, isDuplicate, pool, transaction, type Db } from './db.ts'
 import { backupStatus, connectUrl, finishConnect } from './drive.ts'
 import { Refusal } from './errors.ts'
 import { consumeInvite, createInvite, invitedUser } from './invites.ts'
+import { serveMcp, tools } from './mcp.ts'
+import { answerRequest, endAllConnections, endConnection, exchange, listConnections, mcpUrl, readLog, readRequest, resourceMetadata, revoke, serverMetadata } from './oauth.ts'
 import { loginOptions, registrationOptions, savePasskey, verifyLogin, verifyRegistration, verifyRequest } from './passkeys.ts'
 import { announceRequest, createRequest, decide, personName, refuseWhenFull } from './requests.ts'
 import { proxyRest } from './rest.ts'
@@ -30,6 +34,8 @@ app.onError((err, c) => {
 app.use(secureHeaders({
   strictTransportSecurity: isSecure ? 'max-age=31536000' : false,
   referrerPolicy: 'no-referrer',
+  // Asystent w przeglądarce otwiera ekran zgody w nowym oknie i musi zachować z nim kontakt.
+  crossOriginOpenerPolicy: 'unsafe-none',
   contentSecurityPolicy: {
     defaultSrc: ["'self'"],
     styleSrc: ["'self'", "'unsafe-inline'"],
@@ -41,9 +47,15 @@ app.use(secureHeaders({
 }))
 app.use(bodyLimit({ maxSize: 1024 * 1024 }))
 
+// Adresy dla programów z obsługą MCP. Nie patrzą na ciasteczko, tylko na klucz w zapytaniu,
+// więc wolno je wołać z dowolnej strony.
+const forPrograms = ['/mcp', '/oauth/token', '/oauth/register', '/oauth/revoke']
+const anywhere = cors({ origin: '*', allowMethods: ['GET', 'POST', 'DELETE'], exposeHeaders: ['WWW-Authenticate'] })
+for (const path of [...forPrograms, '/.well-known/*']) app.use(path, anywhere)
+
 // Zapis tylko z naszej własnej strony. Ciasteczko SameSite=Lax już to załatwia;
 // to drugi zamek na te same drzwi. Telegram i kalendarz dzwonią z zewnątrz i mają własne klucze.
-const FROM_OUTSIDE = ['/api/telegram', '/api/calendar']
+const FROM_OUTSIDE = ['/api/telegram', '/api/calendar', ...forPrograms]
 app.use(async (c, next) => {
   const safe = ['GET', 'HEAD'].includes(c.req.method) || FROM_OUTSIDE.includes(c.req.path)
   if (!safe && c.req.header('origin') !== config.publicUrl) throw new Refusal(403, 'Niedozwolone źródło żądania.')
@@ -224,6 +236,87 @@ app.delete('/api/account/telegram', async c => {
   return c.json({})
 })
 
+// ── MCP: logowanie programów ─────────────────────────────────────
+
+// Starsze programy szukają opisu także bez ścieżki albo ze ścieżką w innym miejscu.
+for (const path of ['/.well-known/oauth-protected-resource/mcp', '/.well-known/oauth-protected-resource']) {
+  app.get(path, c => c.json(resourceMetadata))
+}
+for (const path of ['/.well-known/oauth-authorization-server', '/.well-known/oauth-authorization-server/mcp']) {
+  app.get(path, c => c.json(serverMetadata))
+}
+
+// Resztę załatwia ekran zgody: sprawdza prośbę dopiero po zalogowaniu, więc obcy nie każe
+// serwerowi pobierać czegokolwiek z internetu.
+app.get('/oauth/authorize', c => c.redirect(`${config.publicUrl}/#/connect${new URL(c.req.url).search}`))
+
+app.post('/oauth/register', async c => {
+  c.header('Cache-Control', 'no-store')
+  try {
+    const client = registerClient(await c.req.json().catch(() => null))
+    return c.json({
+      client_id: client.id, client_name: client.name, redirect_uris: client.redirectUris,
+      grant_types: ['authorization_code', 'refresh_token'], response_types: ['code'], token_endpoint_auth_method: 'none',
+    }, 201)
+  } catch (err) {
+    if (!(err instanceof Refusal)) throw err
+    return c.json({ error: 'invalid_client_metadata', error_description: 'redirect_uris must use https, a loopback address or a private scheme.' }, 400)
+  }
+})
+
+app.post('/oauth/token', async c => {
+  c.header('Cache-Control', 'no-store')
+  const answer = await exchange(new URLSearchParams(await c.req.text()))
+  return c.json(answer, 'error' in answer ? 400 : 200)
+})
+
+app.post('/oauth/revoke', async c => {
+  await revoke(new URLSearchParams(await c.req.text()).get('token') ?? '')
+  return c.json({})
+})
+
+app.all('/mcp', serveMcp)
+
+// ── MCP: zgoda, dostępy i dziennik ───────────────────────────────
+
+const withQuery = z.object({ query: z.string().max(8000) })
+
+app.post('/api/connect/check', async c => {
+  await requireUser(c)
+  const { client, host } = await readRequest((await input(c, withQuery)).query)
+  return c.json({ name: client.name, host })
+})
+
+app.post('/api/connect', async c => {
+  const user = await requireUser(c)
+  const { query, allow } = await input(c, withQuery.extend({ allow: z.boolean() }))
+  return c.json({ url: await answerRequest(user, query, allow) })
+})
+
+const everyone = z.stringbool().optional()
+
+app.get('/api/connections', async c => {
+  const user = await requireUser(c)
+  return c.json({ address: mcpUrl, connections: await listConnections(user, everyone.parse(c.req.query('everyone')) ?? false) })
+})
+
+app.get('/api/connections/log', async c => {
+  const user = await requireUser(c)
+  const asked = z.object({ connection: z.uuid().optional(), before: z.coerce.number().int().positive().optional(), everyone }).parse(c.req.query())
+  const { entries, more } = await readLog(user, asked)
+  return c.json({ entries: entries.map(e => ({ ...e, title: tools[e.tool]?.title ?? e.tool, writes: tools[e.tool]?.writes ?? false })), more })
+})
+
+app.delete('/api/connections', async c => {
+  await endAllConnections(pool, (await requireUser(c)).id, 'user')
+  return c.json({})
+})
+
+app.delete('/api/connections/:id', async c => {
+  await endConnection(await requireUser(c), z.uuid().parse(c.req.param('id')))
+  return c.json({})
+})
+
 // ── Użytkownicy (tylko administrator) ────────────────────────────
 
 const userInput = z.object({
@@ -277,6 +370,7 @@ app.post('/api/users/:id/block', async c => {
 app.post('/api/users/:id/logout', async c => {
   await requireAdmin(c)
   await pool.query('DELETE FROM auth.sessions WHERE user_id = $1', [userId(c)])
+  await endAllConnections(pool, userId(c), 'admin')
   return c.json({})
 })
 

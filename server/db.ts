@@ -36,4 +36,11 @@ export async function sweep(): Promise<void> {
   await pool.query(`DELETE FROM auth.users WHERE requested_at < now() - interval '30 days'`)
   await pool.query(`DELETE FROM auth.invites WHERE expires_at < now()`)
   await pool.query(`DELETE FROM auth.sessions WHERE last_seen_at < now() - interval '400 days'`)
+  // Dostępy MCP: wygasłe klucze znikają, a historia zostaje przez rok.
+  await pool.query(`DELETE FROM auth.connection_codes WHERE expires_at < now()`)
+  await pool.query(`DELETE FROM auth.connection_keys WHERE expires_at < now()`)
+  await pool.query(`UPDATE auth.connections c SET ended_at = now(), ended_by = 'expired'
+    WHERE ended_at IS NULL AND NOT EXISTS (SELECT 1 FROM auth.connection_keys k WHERE k.connection_id = c.id)`)
+  await pool.query(`DELETE FROM auth.connection_log WHERE at < now() - interval '1 year'`)
+  await pool.query(`DELETE FROM auth.connections WHERE ended_at < now() - interval '1 year'`)
 }

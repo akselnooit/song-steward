@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate, useLocation as useRouterLocation } from 'react-router-dom'
-import { ArrowLeft, Filter, ChevronRight, MapPin, Layers, User, Music, Tag, Bookmark, Plus, X, Pencil, Sun, Moon, Check, Lock, Sparkles, Users as UsersIcon, KeyRound, Search } from 'lucide-react'
+import { ArrowLeft, Filter, ChevronRight, MapPin, Layers, User, Music, Tag, Bookmark, Plus, X, Pencil, Sun, Moon, Check, Lock, Sparkles, Users as UsersIcon, KeyRound, Search, Bot } from 'lucide-react'
 import { HRow, Sheet } from '../components/ui'
 import { PremiumThanks } from '../components/PremiumThanks'
 import { useTheme } from '../hooks/useTheme'
@@ -454,7 +454,7 @@ function PremiumBanner({ onOpen }: { onOpen: () => void }) {
   )
 }
 
-function AdminEntry({ icon, title, sub, count = 0, onClick }: { icon: React.ReactNode; title: string; sub: string; count?: number; onClick: () => void }) {
+function Entry({ icon, title, sub, count = 0, onClick }: { icon: React.ReactNode; title: string; sub: string; count?: number; onClick: () => void }) {
   return (
     <button className="card" style={{ width: '100%', textAlign: 'left', padding: 14, marginBottom: 14, display: 'flex', alignItems: 'center', gap: 12, cursor: 'pointer' }}
       onClick={onClick}>
@@ -572,9 +572,9 @@ export function Settings() {
             {/* tylko administrator */}
             {user?.isAdmin && (
               <>
-                <AdminEntry icon={<UsersIcon size={19} strokeWidth={1.7} />} title="Użytkownicy" count={requestCount}
+                <Entry icon={<UsersIcon size={19} strokeWidth={1.7} />} title="Użytkownicy" count={requestCount}
                   sub={requestCount ? 'Ktoś czeka na akceptację' : 'Zaproszenia, konta i dostęp'} onClick={() => navigate('/users')} />
-                <AdminEntry icon={<Search size={19} strokeWidth={1.7} />} title="Refreny"
+                <Entry icon={<Search size={19} strokeWidth={1.7} />} title="Refreny"
                   sub="Wersy, po których znajdzie się pieśń" onClick={() => navigate('/choruses')} />
                 <BackupsCard />
               </>
@@ -602,8 +602,12 @@ export function Settings() {
 
             <div className="t-label" style={{ margin: '22px 0 10px' }}>Twoje konto</div>
             <AccountCard />
+            <div style={{ marginTop: 14 }}>
+              <Entry icon={<Bot size={19} strokeWidth={1.7} />} title="Asystenci AI"
+                sub="Kto ma dostęp przez MCP i co zrobił" onClick={() => navigate('/connections')} />
+            </div>
 
-            <button className="btn btn-ghost btn-block" style={{ marginTop: 18 }} onClick={handleLogout}>
+            <button className="btn btn-ghost btn-block" style={{ marginTop: 4 }} onClick={handleLogout}>
               Wyloguj się
             </button>
             {logoutError && (

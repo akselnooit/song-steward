@@ -9,7 +9,8 @@ import { api, messageOf } from '../lib/api'
 import { refreshSession, useSession } from '../lib/session'
 import { readPending, requestWithPasskey, signInWithPasskey, writePending, type Pending } from '../lib/signIn'
 
-export function Login() {
+/** `purpose`: po co ta osoba się loguje, gdy przysłał ją tu inny program. */
+export function Login({ purpose }: { purpose?: string }) {
   const user = useSession()
   const [pending, setPendingState] = useState<Pending | null>(readPending)
   const [error, setError] = useState<string | null>(null)
@@ -93,6 +94,7 @@ export function Login() {
 
   return (
     <AuthFrame>
+      {purpose && <p style={{ color: 'var(--text-2)', fontSize: 15, lineHeight: 1.5, margin: '0 0 18px', textAlign: 'center' }}>{purpose}</p>}
       {error && <ErrorNote>{error}</ErrorNote>}
 
       {pending ? (

@@ -21,4 +21,6 @@ export const qk = {
   proposalSongs: () => ['tag-proposals', 'songs'] as const,
   proposalCount: () => ['tag-proposals', 'count'] as const,
   users: () => ['users'] as const,
+  connections: () => ['connections'] as const,
+  connectionLog: () => ['connection-log'] as const,
 }

@@ -3,6 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { AlertTriangle, CheckCircle2, ExternalLink, FolderOpen } from 'lucide-react'
 import { Sheet } from './ui'
 import { api, messageOf } from '../lib/api'
+import { formatMomentPL } from '../lib/dates'
 
 interface Backups {
   available: boolean
@@ -11,7 +12,6 @@ interface Backups {
   failure: { error: string; createdAt: string } | null
 }
 
-const when = (iso: string) => new Date(iso).toLocaleString('pl-PL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
 const sizeOf = (bytes: number) => bytes < 1024 * 1024 ? `${Math.round(bytes / 1024)} kB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`
 // Kopia robi się co noc; po półtorej doby ciszy coś jest nie tak, nawet bez zgłoszonego błędu.
 const LATE_MS = 36 * 60 * 60 * 1000
@@ -38,7 +38,7 @@ export function BackupsCard() {
   const summary = loadError ? messageOf(loadError)
     : !data ? 'Sprawdzam…'
       : !data.drive ? 'Dysk Google nie jest połączony'
-        : last ? `Ostatnia udana: ${when(last.createdAt)}` : 'Pierwsza kopia zrobi się w nocy'
+        : last ? `Ostatnia udana: ${formatMomentPL(last.createdAt)}` : 'Pierwsza kopia zrobi się w nocy'
 
   return (
     <>
@@ -64,7 +64,7 @@ export function BackupsCard() {
         {(error || data?.failure || late) && (
           <div role="alert" style={{ background: 'var(--danger-soft)', border: '1px solid var(--danger-bd)', borderRadius: 'var(--r-md)', padding: '12px 14px', marginBottom: 14, color: 'var(--danger)', fontSize: 13.5, lineHeight: 1.5 }}>
             {error ?? (data?.failure
-              ? `Kopia z ${when(data.failure.createdAt)} nie dotarła na Dysk: ${data.failure.error}`
+              ? `Kopia z ${formatMomentPL(data.failure.createdAt)} nie dotarła na Dysk: ${data.failure.error}`
               : 'Od ponad półtorej doby nie było udanej kopii.')}
           </div>
         )}
@@ -80,7 +80,7 @@ export function BackupsCard() {
                 <a key={b.id} href={b.url} target="_blank" rel="noreferrer"
                   style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 14px', minHeight: 52, color: 'var(--text)', textDecoration: 'none' }}>
                   <div style={{ flex: 1 }}>
-                    <div style={{ fontSize: 14.5, fontWeight: 500 }}>{when(b.createdAt)}</div>
+                    <div style={{ fontSize: 14.5, fontWeight: 500 }}>{formatMomentPL(b.createdAt)}</div>
                     <div style={{ fontSize: 13.5, color: 'var(--text-3)', marginTop: 2 }}>{sizeOf(b.size)}, sprawdzona</div>
                   </div>
                   <ExternalLink size={15} strokeWidth={1.7} style={{ color: 'var(--text-3)' }} />

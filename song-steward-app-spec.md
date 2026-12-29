@@ -25,6 +25,7 @@ Nazwa nawiązuje do biblijnej koncepcji *stewardship* — odpowiedzialnego zarz�
 | Walidacja | zod (`src/lib/schemas.ts`) |
 | Serwer | Node 24 + Hono (`server/`): logowanie, użytkownicy, pliki strony |
 | Baza danych | PostgreSQL 18, zapytania przez PostgREST, RLS |
+| Asystenci AI | Serwer MCP (`/mcp`, standard 2026-07-28, oficjalny pakiet `@modelcontextprotocol/server`), logowanie OAuth 2.1 kontem użytkownika |
 | Hosting | Serwer domowy: Docker + Tailscale Funnel; obraz buduje GitHub Actions z `main` |
 | Ikony | Lucide React |
 | Drag & drop | @dnd-kit |
@@ -47,6 +48,7 @@ Pliki w `db/migrations/` uruchamia po kolei `server/migrate.ts`:
 | `002_auth.sql` | Schemat `auth` (użytkownicy, sesje, klucze, zaproszenia, kody), uprawnienia i RLS |
 | `008_calendar.sql` | Propozycje nabożeństw z kalendarza zboru i połączenie nabożeństwa z wydarzeniem |
 | `009_events.sql` | Własna nazwa nabożeństwa oraz obozy i konferencje z kalendarza zboru |
+| `010_connections.sql` | Dostępy asystentów AI, ich klucze i dziennik wywołań (schemat `auth`) |
 
 Folder `supabase/` opisuje starą bazę, zostawioną na wypadek powrotu.
 
@@ -201,7 +203,7 @@ song-steward/
 │   ├── fonts.css             # Czcionki z naszego serwera
 │   ├── router.tsx            # createHashRouter + ProtectedRoute
 │   ├── index.css             # Tokeny designu (OKLCH), motywy, style bazowe
-│   ├── screens/              # Dashboard, Songs, Services, Live, Settings, Moderation, Login, Invite, Users
+│   ├── screens/              # Dashboard, Songs, Services, Live, Settings, Moderation, Login, Invite, Users, Connect, Connections…
 │   ├── components/           # Layout, TabBar, SongOverlay, ServiceForm, NewServiceSheet, NotesEditor,
 │   │   │                     # UpdateBanner, SyncIndicator, PremiumThanks, ProtectedRoute…
 │   │   └── ui/               # TagPill, SongCard, Sheet, LocationChip, TimePicker, Scrubber…
@@ -219,6 +221,8 @@ song-steward/
 │       ├── setlist.ts        # Kolejność pieśni na nabożeństwie, kolizje terminów
 │       └── queries/          # Zapytania i mutacje TanStack Query
 ├── server/                   # Serwer: sesje, klucze, Telegram, użytkownicy, migracje
+│   ├── mcp.ts                # Narzędzia MCP; songbook.ts = ich zapytania
+│   ├── oauth.ts              # Zgoda, klucze i dziennik asystentów; clients.ts = skąd wiemy, jaki to program
 ├── db/migrations/            # Schemat i migracje SQL (patrz §3)
 ├── deploy/                   # Pliki serwera domowego (compose, kopie, aktualizacje)
 ├── tests/                    # Testy serwera na prawdziwej bazie
@@ -241,7 +245,7 @@ song-steward/
 
 ### 5.0 Nawigacja i elementy wspólne
 
-- Trasy: `/login` (publiczna); za logowaniem: `/` (Pulpit), `/songs`, `/services`, `/live/:id`, `/event/:key`, `/settings`, `/moderation`, `/tag-proposals`, a tylko dla administratora `/users` i `/choruses`. Stara trasa `/search` przekierowuje na `/songs`.
+- Trasy: `/login`, `/invite/:key` i `/connect` (same proszą o zalogowanie); za logowaniem: `/` (Pulpit), `/songs`, `/services`, `/live/:id`, `/event/:key`, `/settings`, `/connections`, `/moderation`, `/tag-proposals`, a tylko dla administratora `/users` i `/choruses`. Stara trasa `/search` przekierowuje na `/songs`.
 - Dolny pasek zakładek: **Pulpit**, **Pieśni**, **Nabożeństwa**. Ekrany Live, Ustawienia i Moderacja są bez paska.
 - **Globalny filtr lokalizacji** (`localStorage['ss_location_id']`) — jedno źródło prawdy dla całej aplikacji, synchronizowane między kartami. Chip lokalizacji: bez filtra = ikona pinezki, z filtrem = chip z nazwą; tap → Ustawienia → Preferencje.
 - **SongOverlay** — globalny arkusz z podglądem pieśni, otwierany z każdej listy (nigdy osobna strona `/songs/:id`); patrz §5.6.
@@ -340,6 +344,7 @@ song-steward/
 - Wejście do „Panelu moderacji” z licznikiem.
 - Tylko administrator widzi wejścia „Użytkownicy” i „Refreny” oraz kopie zapasowe.
 - **„Słowniki danych”** — dodawanie, zmiana nazwy i usuwanie: lokalizacje, kategorie nabożeństw, prowadzący muzykę, tagi. Zbiory pieśni i kategorie tagów tylko do odczytu. Usunięcie zawsze pyta i mówi, ilu pieśni lub nabożeństw dotyczy; lokalizacji i kategorii w użyciu nie da się usunąć.
+- „Twoje konto”: sposoby logowania i wejście „Asystenci AI” (§5.10).
 - „Wyloguj się”.
 
 **Zakładka „Preferencje”:**
@@ -365,7 +370,32 @@ Szybkie dopisywanie refrenów do szukania. Szuka po nich cały zespół, ale sam
 
 ### 5.9 Użytkownicy (`/users`, tylko administrator)
 
-Zapraszanie, edycja (nazwa, nazwa w Telegramie, prowadzący), nowe zaproszenie, wylogowanie urządzeń, blokada (działa natychmiast) i usunięcie. Własnego konta administrator nie zablokuje ani nie usunie.
+Zapraszanie, edycja (nazwa, nazwa w Telegramie, prowadzący), nowe zaproszenie, wylogowanie urządzeń, blokada (działa natychmiast) i usunięcie. Własnego konta administrator nie zablokuje ani nie usunie. Wylogowanie i blokada odcinają też asystentów AI tej osoby.
+
+### 5.10 Asystenci AI (MCP)
+
+Każdy użytkownik może połączyć dowolny program z obsługą MCP. Nic nie zależy od konkretnego asystenta: standard jest otwarty, a serwer obsługuje wersję 2026-07-28 i starsze.
+
+**Połączenie:** w programie podaje się adres `…/mcp`. Program odsyła do Song Steward, osoba loguje się jak zwykle i widzi ekran zgody (`/connect`): jaki program, na czyim koncie, co będzie mógł i kto dostanie dostęp.
+
+**Narzędzia** (`server/mcp.ts`). Nazwy prowadzących, miejsc, tagów i pieśni podaje się słowami, „ja” to zalogowana osoba.
+
+| Narzędzie | Co robi |
+|---|---|
+| `get_overview` | Kim jest pytający, dzisiejsza data, wszystkie nazwy do filtrów, braki w danych |
+| `search_songs` | Szukanie i ranking; `leader` + `not_led_by` porównuje dwie osoby |
+| `get_song` | Pieśń i pełna historia |
+| `list_services` | Nabożeństwa z pieśniami, bez notatek, oraz spotkania z kalendarza, których nikt jeszcze nie założył |
+| `get_statistics` | Liczby w podziale na prowadzącego, miejsce, czas, tag, tonację, kolejność i inne |
+| `export_songs_sung` | Surowe wiersze do własnych wykresów i pulpitów |
+| `plan_song` | Dodaje pieśń do planu najbliższego nabożeństwa; gdy jest dopiero w kalendarzu, najpierw je zakłada |
+| `create_service` | Zakłada nadchodzące nabożeństwo, którego nie ma w kalendarzu |
+
+- Prowadzący jest zapisany przy nabożeństwie, więc „pieśni, które podaje X” to pieśni z nabożeństw prowadzonych przez X.
+- `plan_song` bez wskazania bierze najbliższe nabożeństwo w miejscu, w którym ta osoba ostatnio najczęściej prowadzi. Nie zgaduje: gdy pasuje kilka pieśni albo najbliższe prowadzi ktoś inny, a później jest własne, nic nie zapisuje i zwraca możliwości. Propozycje z kalendarza dobiera ten sam kod co w aplikacji (`src/lib/suggestions.ts`).
+- Poza MCP zostają: notatki, wersy z `song_lines` (służą tylko do szukania), zmiany w tagach, porządki, usuwanie, konta i kopie.
+
+**Dostępy i dziennik** (`/connections`): lista własnych asystentów, odcięcie jednego albo wszystkich (działa od razu) i historia każdego: kiedy, jakie narzędzie, o co pytał i co dostał. Historia zostaje po odcięciu, przez rok. Administrator ma też zakładkę „Cały zespół” z dostępami i dziennikiem wszystkich. Te same wpisy są w logach serwera (`docker compose logs web | grep '\[mcp\]'`).
 
 ---
 
@@ -432,6 +462,8 @@ node data/import-keys.mjs     # tonacje (original_key, minor)
 - Każdy zalogowany może wszystko w danych (także moderację i słowniki); kontami zarządza tylko administrator.
 - Z internetu widać wyłącznie `web`. PostgREST i baza stoją w sieci bez wyjścia na świat; przeglądarka nie dostaje żadnego klucza do bazy.
 - **RLS włączone** na wszystkich tabelach `public`; schemat `auth` jest niedostępny dla roli `authenticated`.
+- **MCP:** program dostaje własne klucze (dostęp na godzinę, odświeżanie jednorazowe, 180 dni bez użycia), nigdy sesję ani hasło. Otwierają tylko `/mcp`. Ponowne użycie starego klucza odcina cały dostęp. Narzędzia działają w roli `authenticated`, a te do czytania w transakcji tylko do odczytu. Wpis w dzienniku powstaje przed wykonaniem, więc bez niego narzędzie nie rusza.
+- Opis programu (Client ID Metadata Document) serwer pobiera dopiero dla zalogowanej osoby, tylko z publicznych adresów, bez przekierowań.
 
 ---
 

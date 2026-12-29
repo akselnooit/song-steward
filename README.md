@@ -10,6 +10,7 @@ The name comes from the biblical concept of *stewardship* — the worship leader
 - **Tag search** — filter songs by multiple tags (AND logic), long-press to exclude a tag; designed for quick lookup mid-service
 - **Service planning** — plan songs for an upcoming service, then mark them as sung live; drag-and-drop reorder
 - **Dashboard** — most/least recently sung songs, quick access to the next service
+- **MCP server** — any MCP-capable AI assistant can answer questions about songs and statistics and add songs to a plan; everyone connects with their own account, sees the full activity log and can cut access at any time
 - **PWA** — installable on iPhone via Safari; works with iOS safe area, no tap delay
 
 ## Stack

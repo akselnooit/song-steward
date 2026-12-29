@@ -12,6 +12,8 @@ import { Settings } from './screens/Settings'
 import { Moderation } from './screens/Moderation'
 import { Proposals } from './screens/Proposals'
 import { Choruses } from './screens/Choruses'
+import { Connect } from './screens/Connect'
+import { Connections } from './screens/Connections'
 import { Users } from './screens/Users'
 import { ErrorScreen } from './screens/ErrorScreen'
 
@@ -21,6 +23,7 @@ export const router = createHashRouter([
     children: [
       { path: '/login', element: <Login /> },
       { path: '/invite/:key', element: <Invite /> },
+      { path: '/connect', element: <Connect /> },
       {
         element: <ProtectedRoute />,
         children: [
@@ -40,6 +43,7 @@ export const router = createHashRouter([
           { path: '/moderation', element: <Moderation /> },
           { path: '/tag-proposals', element: <Proposals /> },
           { path: '/choruses', element: <Choruses /> },
+          { path: '/connections', element: <Connections /> },
           { path: '/users', element: <Users /> },
         ],
       },

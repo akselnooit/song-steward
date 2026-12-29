@@ -29,6 +29,11 @@ export function rangePL(from: string, to: string, month: 'long' | 'short' = 'lon
   return from.slice(0, 7) === to.slice(0, 7) ? `${Number(from.slice(8))}–${day(to)}` : `${day(from)} – ${day(to)}`
 }
 
+/** „29 grudnia, 20:31" — chwila zapisana na serwerze. */
+export function formatMomentPL(iso: string): string {
+  return new Date(iso).toLocaleString('pl-PL', { day: 'numeric', month: 'long', hour: '2-digit', minute: '2-digit' })
+}
+
 /** „Grudzień 2026" z „2026-12" — nagłówki na liście „Nabożeństwa". */
 export function monthPL(month: string): string {
   const name = parse(`${month}-01`).toLocaleDateString('pl-PL', { month: 'long', year: 'numeric' })

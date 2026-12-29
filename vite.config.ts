@@ -43,7 +43,7 @@ export default defineConfig({
   },
   // Lokalnie strona działa na porcie Vite, a logowanie i dane daje serwer z `npm run server`.
   server: {
-    proxy: { '/api': 'http://localhost:3000', '/rest': 'http://localhost:3000' },
+    proxy: Object.fromEntries(['/api', '/rest', '/oauth', '/mcp', '/.well-known'].map(path => [path, 'http://localhost:3000'])),
   },
   plugins: [
     react(),

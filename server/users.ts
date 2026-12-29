@@ -1,5 +1,6 @@
 import { isDuplicate, pool, transaction, type Db } from './db.ts'
 import { Refusal } from './errors.ts'
+import { endAllConnections } from './oauth.ts'
 
 export interface UserInput { name: string; telegramUsername?: string | null; leaderId: string | null }
 
@@ -76,6 +77,7 @@ export async function setBlocked(id: string, blocked: boolean): Promise<void> {
     if (blocked) {
       await tx.query('DELETE FROM auth.sessions WHERE user_id = $1', [id])
       await tx.query('DELETE FROM auth.invites WHERE user_id = $1', [id])
+      await endAllConnections(tx, id, 'admin')
     }
   })
 }

@@ -13,7 +13,7 @@ A PWA for worship song leaders at an evangelical church in Wrocław. Built with 
 - **Routing:** react-router-dom with `createHashRouter` (no exceptions)
 - **Styles:** Tailwind CSS v4
 - **Cache / queries:** TanStack Query (optimistic UI for all mutations)
-- **Server:** `server/` (Node 24 + Hono, `.ts` run without a build): sessions, passkeys, Telegram bot, users, static files, proxy to PostgREST
+- **Server:** `server/` (Node 24 + Hono, `.ts` run without a build): sessions, passkeys, Telegram bot, users, static files, proxy to PostgREST, and an MCP server for AI assistants (`mcp.ts`, `oauth.ts`; spec §5.10). Keep it vendor-neutral
 - **DB:** PostgreSQL 18; `public` = app data through PostgREST (`src/lib/db.ts`), `auth` = users and sign-in, visible to the server only
 - **Icons:** Lucide React only (no emoji in nav/UI components)
 - **Validation:** zod (`src/lib/schemas.ts`, server input)

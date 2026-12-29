@@ -16,6 +16,8 @@ ENV NODE_ENV=production PORT=3000
 COPY package.json ./
 COPY --from=packages /app/node_modules ./node_modules
 COPY server ./server
+# Szukanie pieśni i dobieranie nabożeństw z kalendarza jest wspólne dla aplikacji i MCP.
+COPY src/lib ./src/lib
 COPY db ./db
 COPY --from=builder /app/dist ./dist
 USER node
