@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate, useLocation as useRouterLocation } from 'react-router-dom'
-import { ArrowLeft, Filter, ChevronRight, MapPin, Layers, User, Music, Tag, Bookmark, Plus, X, Pencil, Sun, Moon, Check, Lock, Sparkles, Users as UsersIcon, KeyRound, Search, Bot } from 'lucide-react'
+import { ArrowLeft, Filter, ChevronRight, MapPin, Layers, User, Music, Tag, Bookmark, Plus, X, Pencil, Sun, Moon, Check, Lock, Sparkles, Users as UsersIcon, KeyRound, Bot } from 'lucide-react'
 import { HRow, Sheet } from '../components/ui'
 import { PremiumThanks } from '../components/PremiumThanks'
 import { useTheme } from '../hooks/useTheme'
@@ -574,8 +574,6 @@ export function Settings() {
               <>
                 <Entry icon={<UsersIcon size={19} strokeWidth={1.7} />} title="Użytkownicy" count={requestCount}
                   sub={requestCount ? 'Ktoś czeka na akceptację' : 'Zaproszenia, konta i dostęp'} onClick={() => navigate('/users')} />
-                <Entry icon={<Search size={19} strokeWidth={1.7} />} title="Refreny"
-                  sub="Wersy, po których znajdzie się pieśń" onClick={() => navigate('/choruses')} />
                 <BackupsCard />
               </>
             )}

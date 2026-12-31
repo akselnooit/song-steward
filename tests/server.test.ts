@@ -322,8 +322,12 @@ test('wersy do szukania: jeden na część i język, krótkie, razem ze śpiewni
   assert.ok(await save([{ ...chorus, text: 'Første' }]) < 300)
   assert.ok(await save([{ ...chorus, text: 'Andre' }]) < 300)
   assert.deepEqual(await lines(), [{ part: 'chorus', language: 'no', text: 'Andre' }])
+  assert.ok(await save([{ song_id: song.id, part: 'chorus', language: 'en', text: 'English chorus' }]) < 300)
+  assert.equal(await save([{ song_id: song.id, part: 'chorus', language: 'eng', text: 'Bad code' }]), 400)
+  assert.equal(await save([{ song_id: song.id, part: 'chorus', language: 'PL', text: 'Uppercase' }]), 400)
   assert.equal(await save([{ ...chorus, text: 'x'.repeat(121) }]), 400)   // całego tekstu pieśni nie da się tu wkleić
   assert.equal(await save([{ ...chorus, text: '  ' }]), 400)
+  await browser.call('DELETE', `/rest/v1/song_lines?song_id=eq.${song.id}&part=eq.chorus&language=eq.en`)
   await browser.call('DELETE', `/rest/v1/song_lines?song_id=eq.${song.id}&part=eq.chorus&language=eq.no`)
   assert.deepEqual(await lines(), [])
   assert.ok((await new Browser().call('GET', '/rest/v1/song_lines')).status >= 400)

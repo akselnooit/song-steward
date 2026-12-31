@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { filterSongs, firstLine, fold, lineHit, rankSongs, type SongLine } from '../../src/lib/search.ts'
+import { filterSongs, fold, lineHit, rankSongs, type SongLine } from '../../src/lib/search.ts'
 
 const song = (short_name: string, number: number, title: string, author: string | null = null) =>
   ({ number, title, author, collection: { short_name } })
@@ -78,7 +78,16 @@ test('szukanie: pokazuje trafiony wers, ale tylko gdy to nie tytuł pasuje najle
   assert.equal(lineHit(withLines[2], 'kawa'), null)
 })
 
-test('wklejona zwrotka: zostaje tylko pierwszy niepusty wers', () => {
-  assert.equal(firstLine('\r\n  Rower stoi, \r\na my idziemy\r\n'), 'Rower stoi,')
-  assert.equal(firstLine(' \n '), '')
+test('szukanie: inne języki (en, de z ß, nl)', () => {
+  const multi = [
+    { ...song('KM', 10, 'Rower'), lines: [line('chorus', 'en', 'Ride the bicycle along the lake')] },
+    { ...song('KM', 11, 'Droga'), lines: [line('chorus', 'de', 'Die Straße führt zum See')] },
+    { ...song('KM', 12, 'Kawa'), lines: [line('chorus', 'nl', 'Drink een kopje koffie')] },
+  ]
+  assert.deepEqual(ids(rankSongs(multi, 'bicycle', byNumber)), ['KM10'])
+  assert.equal(lineHit(multi[0], 'bicycle')?.language, 'en')
+  assert.deepEqual(ids(rankSongs(multi, 'strasse fuhrt', byNumber)), ['KM11'])
+  assert.equal(lineHit(multi[1], 'strasse')?.language, 'de')
+  assert.deepEqual(ids(rankSongs(multi, 'kopje koffie', byNumber)), ['KM12'])
+  assert.equal(lineHit(multi[2], 'koffie')?.language, 'nl')
 })

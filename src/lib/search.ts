@@ -3,7 +3,7 @@
 /** Wers do szukania: norweski początek albo refren. Przy pieśni go nie widać, tylko w wynikach. */
 export interface SongLine {
   part: 'verse' | 'chorus'
-  language: 'pl' | 'no'
+  language: string
   text: string
 }
 
@@ -17,11 +17,8 @@ interface Searchable {
 
 /** Małe litery bez polskich i norweskich znaków: na scenie nikt nie przytrzymuje klawisza po „ź". */
 export function fold(text: string): string {
-  return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l').replace(/ø/g, 'o').replace(/æ/g, 'ae')
+  return text.toLowerCase().normalize('NFD').replace(/\p{M}/gu, '').replace(/ł/g, 'l').replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/ß/g, 'ss')
 }
-
-/** Pierwszy niepusty wers wklejonego tekstu. */
-export const firstLine = (text: string) => text.split(/[\r\n]+/).map(l => l.trim()).find(Boolean) ?? ''
 
 /** Same słowa: z pamięci nikt nie wpisuje przecinków. */
 const plain = (text: string) => fold(text).replace(/[^\p{L}\p{N}]+/gu, ' ').trim()

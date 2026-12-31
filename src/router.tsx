@@ -11,7 +11,6 @@ import { Event } from './screens/Event'
 import { Settings } from './screens/Settings'
 import { Moderation } from './screens/Moderation'
 import { Proposals } from './screens/Proposals'
-import { Choruses } from './screens/Choruses'
 import { Connect } from './screens/Connect'
 import { Connections } from './screens/Connections'
 import { Users } from './screens/Users'
@@ -42,7 +41,6 @@ export const router = createHashRouter([
           { path: '/settings', element: <Settings /> },
           { path: '/moderation', element: <Moderation /> },
           { path: '/tag-proposals', element: <Proposals /> },
-          { path: '/choruses', element: <Choruses /> },
           { path: '/connections', element: <Connections /> },
           { path: '/users', element: <Users /> },
         ],

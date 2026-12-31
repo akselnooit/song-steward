@@ -1,15 +1,13 @@
 import { useState, useEffect, useMemo, useRef } from 'react'
 import { createPortal } from 'react-dom'
 import { useNavigate } from 'react-router-dom'
-import { ChevronLeft, Tag, Pencil, History, Bookmark, Check, Calendar, ChevronRight, ChevronDown, User, Undo2, X, Sparkles, Search } from 'lucide-react'
+import { ChevronLeft, Tag, Pencil, History, Bookmark, Check, Calendar, ChevronRight, ChevronDown, User, Undo2, X, Sparkles } from 'lucide-react'
 import { TagPill, CatBlock, Sheet } from './ui'
 import { TagInfoSheet } from './TagInfo'
-import { SearchLinesSheet } from './SearchLinesSheet'
 import { SongTreasuresLink } from './SongTreasuresLink'
 import { useSongOverlay } from '../contexts/SongOverlayContext'
-import { useAllSongsForSearch, useSongDetail, useSongHistory, useAddSongTag, useRemoveSongTag, useRestoreTag, useDecideProposals } from '../lib/queries'
+import { useSongDetail, useSongHistory, useAddSongTag, useRemoveSongTag, useRestoreTag, useDecideProposals } from '../lib/queries'
 import { useTagCategories, useTags, useService, useServices, useAddServiceSong, useMarkSongSung, useServiceSongs, useTodayServiceSongIds } from '../lib/queries'
-import { useCurrentUser } from '../hooks/useCurrentUser'
 import { useLocationFilter } from '../hooks/useLocationFilter'
 import { useWakeLock } from '../hooks/useWakeLock'
 import { keyLabel, collectionClass } from '../lib/utils'
@@ -30,9 +28,6 @@ export function SongOverlay() {
   const { songId, preferredServiceId, closeSong, goPrev, goNext, canGoPrev, canGoNext } = useSongOverlay()
   const [locationId] = useLocationFilter()
   const { data: song, complete } = useSongDetail(songId)
-  const { user } = useCurrentUser()
-  const { data: allSongs } = useAllSongsForSearch()
-  const searchLines = allSongs?.find(s => s.id === songId)?.lines
   // Nabożeństwo wskazane przez ekran wywołujący. Dociągamy je osobno (a nie
   // szukamy w `services`), bo może być przeszłe albo z innej lokalizacji niż
   // globalny filtr — a i tak jest już w cache'u, jeśli przyszliśmy z ekranu Live.
@@ -60,7 +55,6 @@ export function SongOverlay() {
   const [tagSheetOpen, setTagSheetOpen] = useState(false)
   const [openTagCatId, setOpenTagCatId] = useState<string | null>(null)
   const [infoTagId, setInfoTagId] = useState<string | null>(null)
-  const [linesOpen, setLinesOpen] = useState(false)
   const sheetRef = useRef<HTMLDivElement>(null)
   const sheetBodyRef = useRef<HTMLDivElement>(null)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -85,7 +79,7 @@ export function SongOverlay() {
   const { data: selectedServiceSongs = [] } = useServiceSongs(selectedService?.id ?? null)
 
   // Nowa pieśń → reset do najbliższego; zmiana celu → reset potwierdzeń/komunikatów.
-  useEffect(() => { setSelectedServiceId(null); setConfirmSung(false); setToast(null); setTagSheetOpen(false); setOpenTagCatId(null); setInfoTagId(null); setServiceSheetOpen(false); setLinesOpen(false) }, [songId])
+  useEffect(() => { setSelectedServiceId(null); setConfirmSung(false); setToast(null); setTagSheetOpen(false); setOpenTagCatId(null); setInfoTagId(null); setServiceSheetOpen(false) }, [songId])
   useEffect(() => { setToast(null) }, [selectedServiceId])
   useEffect(() => () => { if (toastTimer.current) clearTimeout(toastTimer.current) }, [])
 
@@ -357,20 +351,6 @@ export function SongOverlay() {
             </button>
           </div>
 
-          {/* wersy dopisuje administrator, reszta zespołu tylko po nich szuka */}
-          {user?.isAdmin && (
-            <div style={{ marginTop: 10 }}>
-              <button
-                className="btn btn-ghost btn-block"
-                style={{ justifyContent: 'flex-start', gap: 8 }}
-                disabled={!searchLines}
-                onClick={() => setLinesOpen(true)}
-              >
-                <Search size={15} strokeWidth={1.7} /> Wersy do szukania
-              </button>
-            </div>
-          )}
-
           <div style={{ marginTop: 10 }}>
             <SongTreasuresLink collection={song.collection.short_name} number={song.number} />
           </div>
@@ -490,9 +470,6 @@ export function SongOverlay() {
           </div>
         )}
       </div>
-
-      <SearchLinesSheet open={linesOpen} onClose={() => setLinesOpen(false)} songId={song.id} title={song.title}
-        lines={searchLines ?? []} onSaved={() => { setLinesOpen(false); showToast('Zapisano wersy') }} />
 
       <TagInfoSheet tagId={infoTagId} proposal={infoTagId ? currentTags.get(infoTagId)?.proposal : null}
         onClose={() => setInfoTagId(null)}
