@@ -7,6 +7,7 @@ export const qk = {
   tags: () => ['tags'] as const,
   songsForSearch: () => ['songs-for-search'] as const,
   songDetail: (songId: string) => ['song', songId] as const,
+  songLyrics: (songId: string) => ['song-lyrics', songId] as const,
   // Prefiks bez lokalizacji — po nim unieważniamy WSZYSTKIE warianty filtra
   // lokalizacji naraz. `services(id)` to konkretny wariant do czytania.
   servicesAll: () => ['services'] as const,

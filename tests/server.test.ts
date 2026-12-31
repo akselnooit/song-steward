@@ -338,6 +338,34 @@ test('wersy do szukania: jeden na część i język, krótkie, razem ze śpiewni
   assert.equal((await browser.call('GET', `/rest/v1/songs?id=eq.${song.id}&select=needs_chorus`)).data[0].needs_chorus, false)
 })
 
+test('teksty pieśni: zapis, walidacja i RLS w song_lyrics', async () => {
+  const { browser } = await admin()
+  const one = { prefer: 'return=representation', accept: 'application/vnd.pgrst.object+json' }
+  const add = async (table: string, row: object) => (await browser.call('POST', `/rest/v1/${table}`, row, one)).data
+  const mark = Date.now()
+  const collection = await add('collections', { name: `Teksty ${mark}`, short_name: `L${mark}` })
+  const song = await add('songs', { collection_id: collection.id, number: 1, title: 'Pieśń testowa' })
+  const save = async (rows: object[]) => (await browser.call('POST', '/rest/v1/song_lyrics', rows, { prefer: 'resolution=merge-duplicates' })).status
+  const read = async () => (await browser.call('GET', `/rest/v1/song_lyrics?song_id=eq.${song.id}&select=language,body&order=language`)).data
+
+  assert.deepEqual(await read(), [])
+  assert.ok(await save([
+    { song_id: song.id, language: 'pl', body: '1.\nRower stoi w sieni' },
+    { song_id: song.id, language: 'no', body: '1.\nSykkelen står i gangen' },
+  ]) < 300)
+  assert.deepEqual(await read(), [
+    { language: 'no', body: '1.\nSykkelen står i gangen' },
+    { language: 'pl', body: '1.\nRower stoi w sieni' },
+  ])
+  assert.equal(await save([{ song_id: song.id, language: 'eng', body: 'Zły kod' }]), 400)
+  assert.equal(await save([{ song_id: song.id, language: 'PL', body: 'Wielkie litery' }]), 400)
+  assert.equal(await save([{ song_id: song.id, language: 'pl', body: '   \n  ' }]), 400)
+  assert.ok((await new Browser().call('GET', '/rest/v1/song_lyrics')).status >= 400)
+
+  await browser.call('DELETE', `/rest/v1/song_lyrics?song_id=eq.${song.id}`)
+  assert.deepEqual(await read(), [])
+})
+
 test('propozycje AI: działają od razu, a decyzja i cofnięcie zmieniają tagi', async () => {
   const { browser } = await admin()
   const one = { prefer: 'return=representation', accept: 'application/vnd.pgrst.object+json' }

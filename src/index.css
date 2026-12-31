@@ -514,6 +514,10 @@ input[type="date"].field { -webkit-appearance: none; appearance: none; }
 .prop-row.off .prop-box { background: transparent; border-color: var(--border-strong); }
 .prop-row.off .prop-what, .prop-row.off .prop-why { opacity: 0.5; }
 .prop-info { width: 48px; flex-shrink: 0; display: grid; place-items: center; background: none; border: none; color: var(--text-3); cursor: pointer; }
+.prop-lyrics-toggle { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; margin-top: 8px; padding: 10px 12px; border-radius: var(--r-sm); border: 1px solid var(--border); background: var(--surface-2); color: var(--text-2); font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; text-align: left; }
+.prop-lyrics-box { margin-top: 8px; padding: 12px 14px; border-radius: var(--r-sm); border: 1px solid var(--border); background: var(--surface-2); }
+.prop-lyrics-langs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.prop-lyrics-body { margin: 0; white-space: pre-wrap; font-family: inherit; font-size: 14.5px; line-height: 1.55; color: var(--text); }
 .tag-about { font-size: 13px; line-height: 1.45; color: var(--text-3); margin-top: 3px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 
 .undo-toast {
