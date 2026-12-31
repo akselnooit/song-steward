@@ -366,6 +366,29 @@ test('teksty pieśni: zapis, walidacja i RLS w song_lyrics', async () => {
   assert.deepEqual(await read(), [])
 })
 
+test('teksty pieśni: szukanie słów w kolejności, najpierw dokładnie tak, jak je wpisano', async () => {
+  const { browser } = await admin()
+  const one = { prefer: 'return=representation', accept: 'application/vnd.pgrst.object+json' }
+  const add = async (table: string, row: object) => (await browser.call('POST', `/rest/v1/${table}`, row, one)).data
+  const mark = Date.now()
+  const collection = await add('collections', { name: `Szukanie ${mark}`, short_name: `S${mark}` })
+  const texts = ['Kvakk mocno śpi GĘŚLĄ,\nmój Łoś', 'Kvakk: gęślą mój łoś', 'Łoś gęślą kvakk', 'Kvakk raz dwa trzy cztery gęślą']
+  const songs: string[] = []
+  for (const [i, body] of texts.entries()) {
+    const song = await add('songs', { collection_id: collection.id, number: i + 1, title: `Pieśń ${i}` })
+    await browser.call('POST', '/rest/v1/song_lyrics', { song_id: song.id, language: 'pl', body })
+    songs.push(song.id)
+  }
+  const find = async (p_query: string) => ((await browser.call('POST', '/rest/v1/rpc/search_lyrics', { p_query })).data as { song_id: string }[]).map(r => songs.indexOf(r.song_id))
+
+  assert.deepEqual(await find('kvakk gesla'), [1, 0])
+  assert.deepEqual(await find('KVAKK, gęś mój ło'), [0, 1], 'niedokończone słowa')
+  assert.deepEqual(await find('kv'), [], 'za krótkie')
+  assert.deepEqual(await find('kvakk.*'), [0, 1, 2, 3], 'znaki specjalne to nie wzorzec')
+  assert.ok((await new Browser().call('POST', '/rest/v1/rpc/search_lyrics', { p_query: 'kvakk' })).status >= 400)
+  for (const id of songs) await browser.call('DELETE', `/rest/v1/song_lyrics?song_id=eq.${id}`)
+})
+
 test('propozycje AI: działają od razu, a decyzja i cofnięcie zmieniają tagi', async () => {
   const { browser } = await admin()
   const one = { prefer: 'return=representation', accept: 'application/vnd.pgrst.object+json' }

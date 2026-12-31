@@ -409,6 +409,8 @@ input[type="date"].field { -webkit-appearance: none; appearance: none; }
 /* ---------- service screen ---------- */
 .svc-meta { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .meta-chip { display: inline-flex; align-items: center; gap: 7px; font-size: 14px; font-weight: 500; color: var(--text-2); background: var(--surface-2); border: 1px solid var(--border); border-radius: var(--r-pill); padding: 5px 11px; white-space: nowrap; }
+/* Od pola szukania w dół. Po dotknięciu pola ten blok przesuwa się na szczyt ekranu. */
+.svc-search { margin-top: 18px; scroll-margin-top: calc(10px + env(safe-area-inset-top)); }
 .event-chip { position: relative; max-width: 100%; font: inherit; font-size: 14px; font-weight: 600; color: var(--accent); background: var(--accent-soft); border-color: var(--accent-bd); cursor: pointer; }
 .event-chip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .event-chip svg { flex-shrink: 0; }
@@ -422,6 +424,14 @@ input[type="date"].field { -webkit-appearance: none; appearance: none; }
 .notes-box { width: 100%; display: block; background: var(--surface-2); border: 1px dashed var(--border-strong); border-radius: var(--r-md); padding: 12px 38px 12px 14px; color: var(--text-2); font-size: 14px; font-family: var(--font-body); resize: none; outline: none; line-height: 1.5; min-height: 46px; }
 .notes-wrap { position: relative; }
 .notes-view { white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
+/* Notatka z punktami, numerami i pogrubieniem: tak samo w podglądzie i w edytorze. */
+.notes-text ul { list-style: disc; padding-left: 1.3em; }
+.notes-text ol { list-style: decimal; padding-left: 2.1em; }
+.notes-text li::marker { color: var(--accent); font-variant-numeric: tabular-nums; }
+.notes-text b, .notes-text strong { font-weight: 700; color: var(--text); }
+.changes { list-style: disc; margin: 0; padding-left: 1.2em; font-size: 14.5px; line-height: 1.45; color: var(--text-2); }
+.changes li + li { margin-top: 5px; }
+.changes li::marker { color: var(--accent); }
 /* Błąd synchronizacji — całe pole dostaje czerwonawy akcent, bez animacji:
    sygnał ma być czytelny w półmroku, a nie ściągać wzrok w trakcie pisania. */
 .notes-box.err { border-color: var(--danger-bd); background: var(--danger-soft); }
@@ -447,7 +457,9 @@ input[type="date"].field { -webkit-appearance: none; appearance: none; }
 .note-edit-title { font-size: 15px; font-weight: 600; }
 .note-edit-state { position: relative; width: 20px; height: 20px; }
 .note-edit-state .notes-status { top: 50%; right: 50%; transform: translate(50%, -50%); }
-.note-edit-done { margin-left: auto; width: auto; padding: 0 18px; height: 48px; gap: 7px; }
+.note-edit-bold { margin-left: auto; }
+.note-edit-bold.on { background: var(--accent-soft); border-color: var(--accent-bd); color: var(--accent); }
+.note-edit-done { width: auto; padding: 0 18px; height: 48px; gap: 7px; }
 .note-edit-area {
   flex: 1; min-height: 0; width: 100%;
   overflow-y: auto;                       /* natywne przewijanie treści */
@@ -455,6 +467,9 @@ input[type="date"].field { -webkit-appearance: none; appearance: none; }
   padding: 14px 18px calc(18px + env(safe-area-inset-bottom));
   color: var(--text); font-size: 16px; font-family: var(--font-body); line-height: 1.6;
 }
+/* Strona wyłącza zaznaczanie, a w Safari bez niego nie da się tu pisać. */
+.note-edit-area { -webkit-user-select: text; user-select: text; white-space: pre-wrap; overflow-wrap: anywhere; position: relative; }
+.note-edit-area[data-placeholder]::before { content: attr(data-placeholder); position: absolute; color: var(--text-3); pointer-events: none; }
 .note-edit-area.err { background: var(--danger-soft); }
 /* iOS trzyma nad klawiaturą własny pasek pomocniczy (strzałki „poprzednie/
    następne pole" + „Gotowe"). Strona nie ma jak go wyłączyć, ale jest on

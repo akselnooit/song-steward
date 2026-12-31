@@ -23,8 +23,8 @@ export function ServiceRow({ service, isToday, ahead, sung, onClick }: {
         <span className="svc-row-title">{nameOf(service)}</span>
         <span className="svc-row-sub">{line([when, kindOf(service), service.location.name, service.leader?.name])}</span>
       </span>
-      {isToday ? <span className="today-pill">DZIŚ</span>
-        : sung > 0 && <span className="svc-row-n"><b>{sung}</b> {sung === 1 ? 'pieśń' : 'pieśni'}</span>}
+      {isToday && <span className="today-pill">DZIŚ</span>}
+      {!ahead && sung > 0 && <span className="svc-row-n"><b>{sung}</b> {sung === 1 ? 'pieśń' : 'pieśni'}</span>}
     </button>
   )
 }

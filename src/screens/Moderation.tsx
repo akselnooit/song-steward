@@ -27,12 +27,6 @@ export function Moderation() {
 
   const additions = pending.filter(e => e.source === 'user' && !e.pending_removal)
   const removals = pending.filter(e => e.pending_removal)
-  const totalPending = additions.length + removals.length
-
-  const confirmAll = () => {
-    additions.forEach(e => confirmAdd.mutate({ song_id: e.song_id, tag_id: e.tag_id }))
-    removals.forEach(e => confirmRemove.mutate({ song_id: e.song_id, tag_id: e.tag_id }))
-  }
 
   const songIds = groupList.map(g => g[0].song_id)
 
@@ -58,11 +52,6 @@ export function Moderation() {
       </div>
 
       <div className="screen-pad" style={{ paddingTop: 14 }}>
-        {totalPending > 0 && (
-          <button className="btn btn-primary btn-block" style={{ marginBottom: 16 }} onClick={confirmAll}>
-            <Check size={18} strokeWidth={1.7} /> Zatwierdź wszystko ({totalPending})
-          </button>
-        )}
 
         {groupList.length === 0 ? (
           <div className="card" style={{ padding: 30, textAlign: 'center' }}>

@@ -61,9 +61,9 @@ function score(song: Searchable, { q, words, collection, digits }: ReturnType<ty
     if (number.includes(q)) return 60
   }
   if (title.startsWith(q)) return 50
-  if (` ${title}`.includes(` ${q}`)) return 40
-  if (title.includes(q)) return 30
-  if (words.every(w => title.includes(w))) return 20
+  if (` ${title}`.includes(` ${q}`)) return 45
+  if (title.includes(q)) return 40
+  if (words.every(w => title.includes(w))) return 35
   if (words.every(w => title.includes(w) || author.includes(w))) return 10
   return 0
 }
@@ -71,11 +71,11 @@ function score(song: Searchable, { q, words, collection, digits }: ReturnType<ty
 /** Krótszy wpis pasowałby w dwóch językach do połowy śpiewnika. */
 const LINE_FROM = 3
 
-/** Wers liczy się od początku słowa i zawsze trochę mniej niż tak samo dobrze trafiony tytuł. */
+/** Wers liczy się od początku słowa i zawsze mniej niż trafiony tytuł. */
 function lineScore(line: string, { q, words }: ReturnType<typeof parse>): number {
   if (q.length < LINE_FROM) return 0
-  if (line.startsWith(q)) return 45
-  if (` ${line}`.includes(` ${q}`)) return 35
+  if (line.startsWith(q)) return 30
+  if (` ${line}`.includes(` ${q}`)) return 25
   return words.every(w => ` ${line}`.includes(` ${w}`)) ? 15 : 0
 }
 
@@ -89,7 +89,9 @@ function match(song: Searchable, parsed: ReturnType<typeof parse>): { points: nu
   return best
 }
 
-export interface LineHit extends Omit<SongLine, 'text'> {
+export interface LineHit {
+  part: SongLine['part'] | 'lyrics'
+  language: string
   /** Cały wers w kawałkach; `hit` ma każde słowo, które pasuje do wpisanego tekstu. */
   pieces: { text: string; hit: boolean }[]
 }
@@ -99,9 +101,55 @@ export function lineHit(song: Searchable, query: string): LineHit | null {
   const parsed = parse(query)
   const line = parsed.q ? match(song, parsed).line : undefined
   if (!line) return null
-  const pieces = line.text.split(/([^\p{L}\p{N}\p{M}]+)/u).filter(Boolean)
-    .map(text => ({ text, hit: parsed.words.some(w => fold(text).startsWith(w)) }))
+  const pieces = piecesOf(line.text).map(text => ({ text, hit: parsed.words.some(w => fold(text).startsWith(w)) }))
   return { part: line.part, language: line.language, pieces }
+}
+
+/** Słowa i to, co między nimi. */
+const piecesOf = (text: string) => text.split(/([^\p{L}\p{N}\p{M}]+)/u).filter(Boolean)
+
+// ── Tekst pieśni ─────────────────────────────────────────────────
+
+/** Czego szukać w tekstach pieśni. `null` przy numerze: ten zna już telefon i nic na niego nie czeka. */
+export function lyricsQuery(query: string): string | null {
+  const { q, digits } = parse(query)
+  return q.length < LINE_FROM || digits || /^\d+$/.test(q) ? null : q
+}
+
+/** Tyle innych słów może stać między wpisanymi. Tak samo liczy `search_lyrics` w bazie. */
+const WORDS_BETWEEN = 3
+
+/**
+ * Wers tekstu, w którym zaczyna się wpisany fragment: te same słowa w tej samej kolejności, każde
+ * co najmniej zaczęte. `null`, gdy tekst go nie zawiera.
+ */
+export function lyricHit({ language, body }: { language: string; body: string }, query: string): LineHit | null {
+  const { words } = parse(query)
+  if (words.length === 0) return null
+  const lines = body.split('\n').map(piecesOf)
+  // Jedno słowo w tekście może dać po złożeniu kilka („l'eau"), więc każde pamięta swój kawałek.
+  const said = lines.flatMap((pieces, line) => pieces.flatMap((text, piece) =>
+    plain(text).split(' ').filter(Boolean).map(word => ({ word, line, piece }))))
+
+  const deadEnds = new Set<string>()   // powtarzane „alleluja" miałoby bez tego tysiące ścieżek
+  const follow = (at: number, i: number): number[] | null => {
+    if (!said[at]?.word.startsWith(words[i]) || deadEnds.has(`${at}:${i}`)) return null
+    if (i === words.length - 1) return [at]
+    for (let next = at + 1; next <= at + 1 + WORDS_BETWEEN; next++) {
+      const rest = follow(next, i + 1)
+      if (rest) return [at, ...rest]
+    }
+    deadEnds.add(`${at}:${i}`)
+    return null
+  }
+  const width = (at: number[]) => at[at.length - 1] - at[0]
+  const found = said.map((_, at) => follow(at, 0)).filter(f => f !== null)
+    // Najciaśniejsze trafienie: słowa wpisane dokładnie tak, jak stoją, wygrywają z rozrzuconymi.
+    .sort((a, b) => width(a) - width(b))[0]
+  if (!found) return null
+  const { line } = said[found[0]]
+  const marked = new Set(found.filter(at => said[at].line === line).map(at => said[at].piece))
+  return { part: 'lyrics', language, pieces: lines[line].map((text, i) => ({ text, hit: marked.has(i) })) }
 }
 
 /** Pieśni pasujące do zapytania, w dotychczasowej kolejności. Puste zapytanie niczego nie odsiewa. */

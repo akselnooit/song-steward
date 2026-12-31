@@ -1,12 +1,13 @@
 import { useMemo } from 'react'
-import { queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
+import { keepPreviousData, queryOptions, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { db } from '../db'
 import { compareServices } from '../dates'
 import { songStats } from '../songList'
 import { tagsQuery } from './dictionaries'
 import { qk } from './keys'
 import { useServices, useSungServiceSongs } from './services'
-import type { SongLine } from '../search'
+import { lyricsQuery, type SongLine } from '../search'
+import { useDebounced } from '../../hooks/useDebounced'
 import type { SongWithCollection, SongDetail } from '../types'
 
 export interface SongForSearch extends SongWithCollection {
@@ -74,6 +75,26 @@ export const songsForSearchQuery = queryOptions({
   staleTime: 1000 * 60 * 5,
 })
 export const useAllSongsForSearch = () => useQuery(songsForSearchQuery)
+
+/**
+ * Teksty, w których są wpisane słowa. Szuka baza, więc przychodzą chwilę po trafieniach z telefonu,
+ * a bez zasięgu wcale. Póki czekamy, zostają poprzednie: ekran sam odsiewa te, które już nie pasują.
+ */
+export function useLyricsSearch(query: string) {
+  const asked = useDebounced(lyricsQuery(query), 200)
+  return useQuery({
+    queryKey: qk.lyricsSearch(asked ?? ''),
+    enabled: asked !== null,
+    placeholderData: keepPreviousData,
+    queryFn: async ({ signal }) => {
+      const { data, error } = await db.rpc('search_lyrics', { p_query: asked! }).abortSignal(signal)
+      if (error) throw error
+      return data as { song_id: string; language: string; body: string }[]
+    },
+    staleTime: 1000 * 60 * 5,
+    gcTime: 1000 * 60 * 5,
+  })
+}
 
 /** Pieśń złożona z tego, co już jest w telefonie. Nie wiadomo z tego, kto dodał tag, więc tagi nie mają koloru źródła. */
 function songFromList(qc: QueryClient, songId: string): SongDetail | undefined {

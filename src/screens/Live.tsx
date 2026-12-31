@@ -1,4 +1,5 @@
 import { useState, useRef, useEffect, useMemo } from 'react'
+import { flushSync } from 'react-dom'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { ArrowLeft, ArrowRight, Bookmark, CalendarDays, CalendarRange, ChevronRight, History, Check, X, Search, MapPin, Pencil, GripVertical, Trash2, User } from 'lucide-react'
 import {
@@ -21,15 +22,19 @@ import {
   useAddServiceSong, useMarkSongSung, useReorderServiceSongs, useRemoveServiceSong, useRestoreServiceSong,
   useUpdateService, useDeleteService, useEvents, useServices, useSungServiceSongs,
 } from '../lib/queries'
-import { useAllSongsForSearch } from '../lib/queries/songs'
+import { useAllSongsForSearch, useLyricsSearch } from '../lib/queries/songs'
 import type { ServiceSongWithSong, ServiceWithRefs } from '../lib/types'
-import { lineHit, rankSongs } from '../lib/search'
+import { lineHit, lyricHit, lyricsQuery, rankSongs } from '../lib/search'
 import { eventOf, sungAtEvent } from '../lib/events'
 import { kindOf, nameOf } from '../lib/serviceName'
+import { notesHtml } from '../lib/notesFormat'
 import { inOrder, nextOrder, orderChanges } from '../lib/setlist'
 import { collectionClass, compareSongs, keyLabel } from '../lib/utils'
 import { inHorizontalScroller, isEditableTarget } from '../lib/gestures'
 import { formatDateWithYearPL, formatTimePL, shortDatePL, todayStr } from '../lib/dates'
+
+/** Tyle pieśni pokazuje szukanie. */
+const MAX_RESULTS = 6
 
 // ── Edit service sheet ───────────────────────────────────────────
 
@@ -160,6 +165,10 @@ export function Live() {
   const restoreServiceSong = useRestoreServiceSong()
 
   const [searchQ, setSearchQ] = useState('')
+  const searchRef = useRef<HTMLDivElement>(null)
+  // Miejsce pod polem szukania, żeby dało się je przesunąć na szczyt także przy krótkiej liście. Zostaje
+  // po wyjściu z pola: gdyby znikało, ekran przeskoczyłby pod palcem, który właśnie dotyka wyniku.
+  const [searched, setSearched] = useState(false)
   const [editingNotes, setEditingNotes] = useState(false)
   const [editOpen, setEditOpen] = useState(false)
   const [pendingSung, setPendingSung] = useState<
@@ -180,15 +189,32 @@ export function Live() {
   } = useNotesAutosave(serviceId ?? null, service?.notes ?? undefined, editingNotes)
 
   // Cofnięcie i tryb usuwania dotyczą tego nabożeństwa, a nie następnego po przesunięciu palcem.
-  useEffect(() => { setRemoving(false); showLast(null) }, [serviceId, showLast])
+  useEffect(() => { setRemoving(false); setSearched(false); showLast(null) }, [serviceId, showLast])
 
   const planned = useMemo(() => inOrder(serviceSongs, 'planned'), [serviceSongs])
   const sung = useMemo(() => inOrder(serviceSongs, 'sung'), [serviceSongs])
   const sungReversed = useMemo(() => [...sung].reverse(), [sung])
 
-  const searchResults = useMemo(() => rankSongs(allSongs, searchQ, (a, b) =>
-    compareSongs({ number: a.number, short: a.collection.short_name }, { number: b.number, short: b.collection.short_name }),
-  ).slice(0, 4), [allSongs, searchQ])
+  // Numer, tytuł i znane wersy ma telefon, więc te wyniki są od razu. Trafienia w tekst dochodzą za nimi.
+  const { data: lyrics } = useLyricsSearch(searchQ)
+  const searchResults = useMemo(() => {
+    const known = rankSongs(allSongs, searchQ, (a, b) =>
+      compareSongs({ number: a.number, short: a.collection.short_name }, { number: b.number, short: b.collection.short_name }))
+      .slice(0, MAX_RESULTS).map(song => ({ song, hit: lineHit(song, searchQ) }))
+    const taken = new Set(known.map(r => r.song.id))
+    const inText = lyricsQuery(searchQ) === null ? [] : (lyrics ?? []).flatMap(l => {
+      const song = taken.has(l.song_id) ? undefined : allSongs.find(s => s.id === l.song_id)
+      const hit = song && lyricHit(l, searchQ)
+      return hit ? [{ song, hit }] : []
+    })
+    return [...known, ...inText].slice(0, MAX_RESULTS)
+  }, [allSongs, searchQ, lyrics])
+
+  // Od razu, bez animacji: iOS wysuwa klawiaturę zaraz po dotknięciu i sam przewinąłby ekran inaczej.
+  const searchToTop = () => {
+    flushSync(() => setSearched(true))
+    searchRef.current?.scrollIntoView({ block: 'start' })
+  }
 
   const reduceMotion = () => window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false
 
@@ -417,13 +443,16 @@ export function Live() {
             style={{ color: notes ? 'var(--text-2)' : 'var(--text-3)' }}
             onClick={() => { setEditingNotes(true); retryNotes() }}
           >
-            {notes || 'Dotknij, aby dodać notatkę…'}
+            {notes
+              ? <div className="notes-text" dangerouslySetInnerHTML={{ __html: notesHtml(notes) }} />
+              : 'Dotknij, aby dodać notatkę…'}
           </div>
           <NotesStatus state={notesState} />
         </div>
 
         {/* song search */}
-        <div style={{ marginTop: 18 }}>
+        <div ref={searchRef} className="svc-search" style={{ minHeight: searched ? '100dvh' : undefined }}>
+        <div>
           <div className="field-wrap">
             <span className="field-ico"><Search size={18} strokeWidth={1.7} /></span>
             <input
@@ -431,6 +460,7 @@ export function Live() {
               placeholder="Dodaj pieśń: tytuł, wers lub numer"
               value={searchQ}
               onChange={e => setSearchQ(e.target.value)}
+              onFocus={searchToTop}
               autoComplete="off"
               // W trakcie edycji notatki pole leży pod pełnoekranowym edytorem.
               // Wyłączone znika z listy pól formularza, więc iOS wygasza strzałki
@@ -440,7 +470,7 @@ export function Live() {
           </div>
           {searchResults.length > 0 && (
             <div className="card list-rows fin" style={{ marginTop: 8 }}>
-              {searchResults.map(s => (
+              {searchResults.map(({ song: s, hit }) => (
                 // Tap w wiersz otwiera arkusz pieśni — decyzję „zaplanuj czy
                 // zaśpiewana" często podejmuje się dopiero po zajrzeniu w tagi
                 // i historię. Arkusz celuje w TO nabożeństwo, nie w najbliższe
@@ -450,9 +480,9 @@ export function Live() {
                   key={s.id}
                   className="song-card"
                   style={{ padding: '10px 12px', cursor: 'pointer' }}
-                  onClick={() => openSong(s.id, searchResults.map(r => r.id), serviceId ?? null)}
+                  onClick={() => openSong(s.id, searchResults.map(r => r.song.id), serviceId ?? null)}
                 >
-                  <div className="meta"><SongLines song={s} seen={sungHere?.get(s.id)} /><LineMatch hit={lineHit(s, searchQ)} /></div>
+                  <div className="meta"><SongLines song={s} seen={sungHere?.get(s.id)} /><LineMatch hit={hit} /></div>
                   <button className={`mini-btn${shakePlannedId === s.id ? ' shake' : ''}`} aria-label={`Zaplanuj: ${s.title}`}
                     onClick={e => { e.stopPropagation(); handleAddSong(s.id, 'planned') }}>
                     <Bookmark size={20} strokeWidth={1.8} />
@@ -526,6 +556,7 @@ export function Live() {
             </SortableContext>
           </DndContext>
         )}
+        </div>
       </div>
 
       <UndoToast last={last} onClose={() => showLast(null)} />

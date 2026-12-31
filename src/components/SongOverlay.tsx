@@ -9,9 +9,10 @@ import { useSongOverlay } from '../contexts/SongOverlayContext'
 import { useSongDetail, useSongHistory, useAddSongTag, useRemoveSongTag, useRestoreTag, useDecideProposals } from '../lib/queries'
 import { useTagCategories, useTags, useService, useServices, useAddServiceSong, useMarkSongSung, useServiceSongs, useTodayServiceSongIds } from '../lib/queries'
 import { useLocationFilter } from '../hooks/useLocationFilter'
+import { useNow } from '../hooks/useNow'
 import { useWakeLock } from '../hooks/useWakeLock'
 import { keyLabel, collectionClass } from '../lib/utils'
-import { compareServices, formatDateWithYearPL, formatTimePL, todayStr } from '../lib/dates'
+import { compareServices, formatDateWithYearPL, formatTimePL, isOver } from '../lib/dates'
 import { nameOf } from '../lib/serviceName'
 import { nextOrder } from '../lib/setlist'
 import { isEditableTarget } from '../lib/gestures'
@@ -62,15 +63,16 @@ export function SongOverlay() {
   // Kandydujące nabożeństwa = nadchodzące (wg globalnego filtra lokalizacji: useServices
   // już filtruje) plus — na początku listy — nabożeństwo wskazane przez ekran
   // wywołujący, jeśli samo z siebie do nadchodzących nie należy (np. otwarto pieśń
-  // z ekranu wczorajszego nabożeństwa).
-  const today = todayStr()
+  // z ekranu odbytego nabożeństwa).
+  const now = useNow()
+  const today = now.date
   const upcomingServices = useMemo(() => {
-    const list = [...services].sort(compareServices).filter(s => s.date >= today)
+    const list = [...services].sort(compareServices).filter(s => !isOver(s, now))
     if (preferredService && !list.some(s => s.id === preferredService.id)) {
       return [preferredService, ...list]
     }
     return list
-  }, [services, today, preferredService])
+  }, [services, now, preferredService])
   // Domyślny cel: nabożeństwo wskazane przez ekran wywołujący, w przeciwnym razie
   // najbliższe. Przy >1 kandydacie użytkownik może wybrać inne.
   const defaultService =

@@ -7,9 +7,10 @@ import { EventRows, ServiceRow, SuggestionRow } from '../components/ServiceRows'
 import { useEvents, useServices, useLocations, useOpenSuggestions, useSungServiceSongs } from '../lib/queries'
 import { useCurrentUser } from '../hooks/useCurrentUser'
 import { useLocationFilter } from '../hooks/useLocationFilter'
+import { useNow } from '../hooks/useNow'
 import { useScrollRestore } from '../hooks/useScrollRestore'
 import type { ServiceSuggestion, ServiceWithRefs } from '../lib/types'
-import { monthPL, todayStr } from '../lib/dates'
+import { isOver, monthPL } from '../lib/dates'
 import { groupServices } from '../lib/serviceList'
 
 /** Tyle propozycji widać od razu, żeby nie spychały minionych nabożeństw. */
@@ -34,8 +35,8 @@ export function Services() {
   // konkretnego wpisu na długiej liście inaczej zaczyna się od nowa.
   useScrollRestore('services', screenRef, !!services?.length)
 
-  const today = todayStr()
-  const { upcoming, months } = useMemo(() => groupServices(services ?? [], today), [services, today])
+  const now = useNow()
+  const { upcoming, months } = useMemo(() => groupServices(services ?? [], now), [services, now])
   const sungIn = useMemo(() => {
     const counts = new Map<string, number>()
     for (const { service_id } of sungRows) counts.set(service_id, (counts.get(service_id) ?? 0) + 1)
@@ -48,7 +49,7 @@ export function Services() {
       <div className="sec-h"><h2 className="month-h">{label}</h2></div>
       <div className="card list-rows" style={{ overflow: 'hidden' }}>
         <EventRows list={list} events={events} row={s => (
-          <ServiceRow key={s.id} service={s} isToday={s.date === today} ahead={s.date >= today} sung={sungIn.get(s.id) ?? 0}
+          <ServiceRow key={s.id} service={s} isToday={s.date === now.date} ahead={!isOver(s, now)} sung={sungIn.get(s.id) ?? 0}
             onClick={() => navigate(`/live/${s.id}`)} />
         )} />
       </div>

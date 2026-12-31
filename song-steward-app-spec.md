@@ -259,13 +259,13 @@ song-steward/
 ### 5.1 Pulpit (`/`)
 
 - Powitanie „Dzień dobry" + imię zalogowanego prowadzącego, chip lokalizacji, ikona ustawień.
-- **Nadchodzące nabożeństwa** (od dziś): jedno = karta, kilka = karuzela. Karta pokazuje „DZIŚ" albo „za N dni”, datę i godzinę, kategorię, lokalizację, prowadzącego i licznik „X zaśpiewanych / Y zaplanowanych”. „Otwórz” prowadzi do Live.
+- **Nadchodzące nabożeństwa** (do 3 godzin od rozpoczęcia, `isOver`): jedno = karta, kilka = karuzela. Karta pokazuje „DZIŚ" albo „za N dni”, datę i godzinę, kategorię, lokalizację, prowadzącego i licznik „X zaśpiewanych / Y zaplanowanych”. „Otwórz” prowadzi do Live.
 - **Baner moderacji** „Moderacja tagów · N oczekujących zmian”, gdy jest coś do zatwierdzenia.
 - **Propozycje z kalendarza zboru** na najbliższe 7 dni stoją w tej samej karuzeli, z przerywanym obrysem i podpisem „Z kalendarza”. Z wybraną lokalizacją widać tylko propozycje z niej, bez lokalizacji ze wszystkich. Przycisk otwiera wypełniony formularz; nabożeństwo powstaje dopiero po „Utwórz i otwórz”. Od godziny przed spotkaniem do dwóch godzin po jego początku karta jest pierwsza i ma przycisk „Zaczynamy”, chyba że o tej porze jest już zapisane nabożeństwo.
 - Propozycja znika, gdy w tym samym miejscu i dniu jest nabożeństwo z godziną różną najwyżej o 60 minut, także dodane ręcznie. Nieprzyjęta znika po swoim dniu.
 - Gdy zbór przesunie spotkanie, z którego powstało nabożeństwo, pod kartami i na ekranie Live pojawia się „W kalendarzu jest teraz 19:30. Zmienić?”. „Zostaw” zamyka pytanie do następnej zmiany.
 - Przycisk **„Nowe nabożeństwo”** (arkusz NewServiceSheet).
-- **„Ostatnio odbyte”** — poziomy pasek do 10 ostatnich nabożeństw + kafelek „Więcej” (→ `/services`).
+- **„Ostatnio odbyte”** — poziomy pasek do 10 ostatnich nabożeństw, które zaczęły się co najmniej 3 godziny temu, + kafelek „Więcej” (→ `/services`).
 - **„Najczęściej śpiewane”** — top 5 z RPC `get_top_sung`, zawężone tylko globalną lokalizacją.
 
 ### 5.2 Pieśni (`/songs`)
@@ -281,7 +281,7 @@ song-steward/
 
 ### 5.3 Nabożeństwa (`/services`)
 
-- Nabożeństwa w globalnej lokalizacji: „Nadchodzące” od najbliższego (z dzisiejszym), niżej minione w miesiącach od najnowszego, z liczbą zaśpiewanych pieśni.
+- Nabożeństwa w globalnej lokalizacji: „Nadchodzące” od najbliższego (z trwającym), niżej odbyte (po 3 godzinach od rozpoczęcia) w miesiącach od najnowszego, z liczbą zaśpiewanych pieśni.
 - Pod nimi „Z kalendarza”: propozycje na najbliższe 30 dni, na początku trzy; tapnięcie otwiera wypełniony formularz.
 - Obozy, konferencje i odwiedziny stoją na liście w jednym kawałku pod swoją nazwą, jeśli mają co najmniej dwa nabożeństwa lub propozycje. Nazwa otwiera ekran wydarzenia (§5.3a).
 - Usuwanie jest w edycji nabożeństwa (ołówek na ekranie Live), z pytaniem.
@@ -302,8 +302,8 @@ song-steward/
 
 - Ekran nie gaśnie (Wake Lock). Strzałki lub swipe w poziomie przełączają między nabożeństwami, jeśli weszliśmy z listy.
 - Ołówek → edycja nabożeństwa (te same pola co przy tworzeniu) i „Usuń nabożeństwo”.
-- **Notatki** — tap otwiera pełnoekranowy edytor. Autozapis (po 2,5 s bez pisania, najrzadziej co 10 s w trakcie, ponawianie, zapis przy zamknięciu/ukryciu aplikacji). Szkic trzymany lokalnie w `ss-notes-draft:<id>` i przywracany, jeśli nie trafił do bazy.
-- **„Dodaj pieśń: tytuł, wers lub numer”** — 4 najlepsze wyniki; zakładka = zaplanuj, ✓ = zaśpiewana, tap = SongOverlay.
+- **Notatki** — tap otwiera pełnoekranowy edytor. Autozapis (po 2,5 s bez pisania, najrzadziej co 10 s w trakcie, ponawianie, zapis przy zamknięciu/ukryciu aplikacji). Myślnik i „1.” na początku wiersza robią listę, „B” pogrubia; nic więcej. W bazie leży zwykły tekst (`- `, `1. `, `**…**`), a `src/lib/notesFormat.ts` zamienia go na HTML w edytorze i w podglądzie. Szkic trzymany lokalnie w `ss-notes-draft:<id>` i przywracany, jeśli nie trafił do bazy.
+- **„Dodaj pieśń: tytuł, wers lub numer”** — do 6 wyników: numer, tytuł, znane wersy (od razu, z telefonu), a na końcu tekst pieśni (`search_lyrics` w bazie: słowa w tej samej kolejności, najwyżej trzy inne między nimi). Dotknięcie pola przesuwa je na szczyt ekranu. Zakładka = zaplanuj, ✓ = zaśpiewana, tap = SongOverlay.
 - Wiersz pieśni: zbiór z numerem, tonacja, tytuł. Po prawej najwyżej jeden przycisk.
 - **„Zaplanowane”** — przeciąganie (przytrzymanie 400 ms na dotyku), ✓ przenosi do zaśpiewanych.
 - **„Usuń z listy…”** — zamienia przyciski po prawej na ✗ w obu listach, „Gotowe” kończy. Osobny tryb, bo ✗ obok ✓ łatwo było trafić przez pomyłkę.
@@ -315,7 +315,7 @@ song-steward/
 - Kolejka: `song_tags` z `source = 'user'` lub `pending_removal = true`, pogrupowana po pieśniach.
 - Dodanie: ✓ → `source = 'confirmed'`, ✗ → usunięcie wiersza.
 - Usunięcie: ✓ → usunięcie wiersza, ↺ „Przywróć” → `pending_removal = false`.
-- „Zatwierdź wszystko (N)”. Dostęp ma każdy zalogowany.
+- Każdą zmianę zatwierdza się osobno, celowo bez przycisku „wszystko”. Dostęp ma każdy zalogowany.
 - Zmian proponowanych przez AI tu nie ma, mają własny ekran.
 
 ### 5.5a Propozycje AI (`/tag-proposals`)
@@ -350,7 +350,7 @@ song-steward/
 **Zakładka „Preferencje”:**
 - „Wygląd” — Jasny / Ciemny (`localStorage['ss-theme']`, domyślnie ciemny).
 - „Globalny filtr lokalizacji” — Wszystkie lub jedna lokalizacja.
-- „Wersja aplikacji” — na sztywno `v2.0` (niezwiązana z wykrywaniem aktualizacji).
+- „Wersja N” — numer z pierwszego wpisu w `src/lib/changelog.ts`; tapnięcie otwiera listę zmian z datami (niezwiązana z wykrywaniem aktualizacji).
 
 ### 5.7a Refreny (`/choruses`, tylko administrator)
 

@@ -1,4 +1,4 @@
-import { compareServices, timeKey } from './dates.ts'
+import { compareServices, isOver, timeKey, type Now } from './dates.ts'
 
 // Propozycje z kalendarza zboru a zapisane nabożeństwa. Czyste funkcje.
 
@@ -55,7 +55,7 @@ export function movedTo<T extends FromCalendar>(service: Saved, suggestions: T[]
 }
 
 /** Ile minut zostało do początku (ujemne = już trwa) albo `null`, gdy to nie ta pora. */
-export function minutesToStart(slot: Pick<Slot, 'date' | 'start_time'>, now: { date: string; time: string }): number | null {
+export function minutesToStart(slot: Pick<Slot, 'date' | 'start_time'>, now: Now): number | null {
   if (slot.date !== now.date) return null
   const left = minutesOf(slot.start_time) - minutesOf(now.time)
   return left <= -STARTING_FROM && left >= -STARTING_TO ? left : null
@@ -68,9 +68,9 @@ export type Upcoming<S, T> = { kind: 'service'; service: S } | { kind: 'suggesti
  * która właśnie się zaczyna, jest pierwsza, chyba że o tej porze trwa już zapisane nabożeństwo.
  */
 export function upcomingCards<S extends Slot & { id: string }, T extends FromCalendar>(
-  services: S[], open: T[], now: { date: string; time: string },
+  services: S[], open: T[], now: Now,
 ): Upcoming<S, T>[] {
-  const saved = services.filter(s => s.date >= now.date)
+  const saved = services.filter(s => !isOver(s, now))
   const lastDay = new Date(Date.parse(`${now.date}T12:00:00Z`) + DASHBOARD_DAYS * 86_400_000).toISOString().slice(0, 10)
   const soon = open.filter(s => s.date <= lastDay)
   // Przy pustym tygodniu jedna dalsza propozycja jest lepsza niż „Brak nadchodzących nabożeństw".

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { filterSongs, fold, lineHit, rankSongs, type SongLine } from '../../src/lib/search.ts'
+import { filterSongs, fold, lineHit, lyricHit, lyricsQuery, rankSongs, type SongLine } from '../../src/lib/search.ts'
 
 const song = (short_name: string, number: number, title: string, author: string | null = null) =>
   ({ number, title, author, collection: { short_name } })
@@ -67,6 +67,30 @@ test('szukanie: tytuł jest przed wersem, a dwie litery nie wystarczą, żeby tr
   assert.deepEqual(findLine('jezioro'), ['DP2', 'DP1'])
   assert.deepEqual(findLine('sy'), [])
   assert.deepEqual(findLine('ykkelen'), [])   // wers liczy się od początku słowa
+})
+
+test('szukanie: każdy tytuł jest przed każdym wersem', () => {
+  const both = [{ ...song('DP', 1, 'Rower'), lines: [line('chorus', 'pl', 'Nad jezioro jedziemy')] }, song('DP', 2, 'Jedziemy dziś nad ciche jezioro')]
+  assert.deepEqual(ids(rankSongs(both, 'nad jezioro', byNumber)), ['DP2', 'DP1'])
+})
+
+test('tekst pieśni: słowa w tej samej kolejności, najwyżej trzy inne między nimi', () => {
+  const body = '1.\nRower stoi w sieni,\na Kot śpi mocno na ławce.\n\nKot śpi na dachu'
+  const at = (q: string) => lyricHit({ language: 'pl', body }, q)?.pieces
+  const text = (q: string) => at(q)?.map(p => p.text).join('')
+  assert.equal(text('stoi w sien'), 'Rower stoi w sieni,')
+  assert.deepEqual(at('rower sieni')?.filter(p => p.hit).map(p => p.text), ['Rower', 'sieni'])
+  assert.equal(text('kot spi na'), 'Kot śpi na dachu', 'dokładne wygrywa z rozrzuconym')
+  assert.equal(text('sieni a kot'), 'Rower stoi w sieni,', 'fragment może przejść do następnego wersu')
+  assert.equal(at('sieni rower'), undefined, 'kolejność ma znaczenie')
+  assert.equal(at('rower kot'), undefined, 'za daleko od siebie')
+  assert.equal(at('ower'), undefined)
+  assert.equal(lyricHit({ language: 'pl', body: 'alleluja '.repeat(300) }, 'alleluja '.repeat(20) + 'nie'), null)
+})
+
+test('tekst pieśni: numer nie czeka na bazę', () => {
+  assert.deepEqual(['12', 'km 12', 'KM12', 'ko', ' '].map(lyricsQuery), [null, null, null, null, null])
+  assert.equal(lyricsQuery('Kot, śpi'), 'kot spi')
 })
 
 test('szukanie: pokazuje trafiony wers, ale tylko gdy to nie tytuł pasuje najlepiej', () => {

@@ -87,9 +87,6 @@ function daysAgo(dateStr: string): number {
  */
 export function relativeDayPL(dateStr: string): string {
   const n = daysAgo(dateStr)
-  // n <= 0 nie powinno tu trafić (pasek pokazuje tylko daty wcześniejsze niż
-  // dziś), ale gdyby reguła „zakończonego" kiedyś się zmieniła, lepiej żeby
-  // dzisiejsze nabożeństwo nie przedstawiało się jako wczorajsze.
   if (n <= 0) return 'dziś'
   if (n === 1) return 'wczoraj'
   if (n <= 6) return parse(dateStr).toLocaleDateString('pl-PL', { weekday: 'long' })
@@ -139,6 +136,22 @@ export function formatTimePL(time: string): string {
 export function timeKey(time: string): string {
   const [h, m] = time.split(':')
   return `${h.padStart(2, '0')}:${m}`
+}
+
+export interface Now { date: string; time: string }
+
+export function nowLocal(): Now {
+  const d = new Date()
+  return { date: todayStr(), time: `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` }
+}
+
+/** Nabożeństwo nie ma godziny końca, więc po tylu godzinach uznajemy je za odbyte. */
+const OVER_AFTER_HOURS = 3
+
+/** Czy nabożeństwo jest już odbyte. To zaczęte późnym wieczorem kończy się dopiero po północy. */
+export function isOver(service: { date: string; start_time: string }, now: Now): boolean {
+  const minutes = (date: string, time: string) => Date.parse(`${date}T${timeKey(time)}:00Z`) / 60_000
+  return minutes(now.date, now.time) - minutes(service.date, service.start_time) >= OVER_AFTER_HOURS * 60
 }
 
 /**

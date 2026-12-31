@@ -117,12 +117,14 @@ test('pulpit: tydzień naprzód według terminu, a trwające właśnie spotkanie
   const show = (services: ReturnType<typeof service>[], time: string, open = events) =>
     upcomingCards(services, open, { date: '2027-01-07', time }).map(c => c.kind === 'service' ? c.service.id : c.suggestion.key)
   const morning = service('rano', '2027-01-07', '09:00:00')
-  assert.deepEqual(show([morning], '12:00'), ['rano', 'u-07', 'u-10', 'w-10'])
-  assert.deepEqual(show([morning], '18:10'), ['u-07', 'rano', 'u-10', 'w-10'])
-  assert.deepEqual(show([morning, service('obok', '2027-01-07', '19:00:00', 'w')], '18:10'), ['rano', 'obok', 'u-07', 'u-10', 'w-10'])
+  assert.deepEqual(show([morning], '11:59'), ['rano', 'u-07', 'u-10', 'w-10'])
+  assert.deepEqual(show([morning], '18:10'), ['u-07', 'u-10', 'w-10'], 'poranne jest już odbyte')
+  const afternoon = service('po-poludniu', '2027-01-07', '15:30:00')
+  assert.deepEqual(show([afternoon], '18:10'), ['u-07', 'po-poludniu', 'u-10', 'w-10'])
+  assert.deepEqual(show([morning, service('obok', '2027-01-07', '19:00:00', 'w')], '18:10'), ['obok', 'u-07', 'u-10', 'w-10'])
   const far = [event('daleko', '2027-01-30', '11:00:00'), event('dalej', '2027-01-31', '11:00:00')]
   assert.deepEqual(show([], '12:00', far), ['daleko'])
-  assert.deepEqual(show([morning], '12:00', far), ['rano'])
+  assert.deepEqual(show([morning], '11:00', far), ['rano'])
 })
 
 test('pora spotkania po polsku', () => {

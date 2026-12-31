@@ -1,8 +1,10 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate, useLocation as useRouterLocation } from 'react-router-dom'
-import { ArrowLeft, Filter, ChevronRight, MapPin, Layers, User, Music, Tag, Bookmark, Plus, X, Pencil, Sun, Moon, Check, Lock, Sparkles, Users as UsersIcon, KeyRound, Bot, Gamepad2 } from 'lucide-react'
+import { ArrowLeft, Filter, ChevronRight, MapPin, Layers, User, Music, Tag, Bookmark, Plus, X, Pencil, Sun, Moon, Check, Lock, Sparkles, Users as UsersIcon, KeyRound, Bot, Gamepad2, History } from 'lucide-react'
 import { HRow, Sheet } from '../components/ui'
 import { EchoGameSheet } from '../components/EchoGame'
+import { ChangelogSheet } from '../components/ChangelogSheet'
+import { APP_VERSION } from '../lib/changelog'
 import { useTheme } from '../hooks/useTheme'
 import { useLocationFilter } from '../hooks/useLocationFilter'
 import { AccountCard } from '../components/AccountCard'
@@ -348,6 +350,7 @@ export function Settings() {
   const locSectionRef = useRef<HTMLDivElement>(null)
   const [editor, setEditor] = useState<DictConfig | null>(null)
   const [gameOpen, setGameOpen] = useState(false)
+  const [changesOpen, setChangesOpen] = useState(false)
   const [logoutError, setLogoutError] = useState(false)
   const { user } = useCurrentUser()
   const { data: users = [] } = useUsers(!!user?.isAdmin)
@@ -507,10 +510,8 @@ export function Settings() {
               <div className="hint">Wpływa na pulpit, listę nabożeństw i statystyki pieśni.</div>
             </div>
 
-            <div className="card" style={{ padding: '14px 16px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-              <span className="count-line">Wersja aplikacji</span>
-              <span className="t-mono" style={{ fontSize: 13, color: 'var(--text-2)' }}>v2.0</span>
-            </div>
+            <Entry icon={<History size={19} strokeWidth={1.7} />} title={`Wersja ${APP_VERSION}`}
+              sub="Zobacz, co się zmieniło" onClick={() => setChangesOpen(true)} />
           </>
         )}
       </div>
@@ -520,6 +521,7 @@ export function Settings() {
       )}
 
       <EchoGameSheet open={gameOpen} onClose={() => setGameOpen(false)} />
+      <ChangelogSheet open={changesOpen} onClose={() => setChangesOpen(false)} />
 
     </div>
   )

@@ -17,7 +17,7 @@ import { kindOf, nameOf } from '../lib/serviceName'
 import { upcomingCards } from '../lib/suggestions'
 import type { ChurchEvent, ServiceSuggestion, ServiceWithRefs } from '../lib/types'
 import {
-  compareServices, formatDatePL, formatTimePL, relativeDayPL, shortDatePL, untilDayPL,
+  compareServices, formatDatePL, formatTimePL, isOver, relativeDayPL, shortDatePL, untilDayPL,
 } from '../lib/dates'
 
 // ── helpers ─────────────────────────────────────────────────────
@@ -124,21 +124,18 @@ export function Dashboard() {
 
   const now = useNow()
   const today = now.date
-  // Nadchodzące = od dziś włącznie, chronologicznie (data, przy remisie godzina).
-  // Godzina świadomie NIE decyduje o tym, czy nabożeństwo jest „nadchodzące":
-  // dzisiejsze zostaje na górze pulpitu do końca dnia, żeby po porannym
-  // nabożeństwie dopisanie pieśni czy notatki było jednym tapnięciem.
-  const upcoming = [...services].sort(compareServices).filter(s => s.date >= today)
+  // Nadchodzące razem z trwającym, chronologicznie. Po trzech godzinach od początku
+  // nabożeństwo przechodzi do „Ostatnio odbyte".
+  const upcoming = [...services].sort(compareServices).filter(s => !isOver(s, now))
   const suggestions = useOpenSuggestions()
   const events = useEvents()
   const cards = upcomingCards(upcoming, suggestions, now)
 
-  // Zakończone = data wcześniejsza niż dziś (nabożeństwo nie ma godziny końca),
-  // od najnowszego. Ograniczone do 10 — w pasku kafelków dalsze przewijanie
+  // Odbyte od najnowszego. Ograniczone do 10 — w pasku kafelków dalsze przewijanie
   // traci sens, od tego jest kafelek „Więcej" na końcu paska.
   const past = useMemo(
-    () => services.filter(s => s.date < today).sort((a, b) => compareServices(b, a)).slice(0, 10),
-    [services, today],
+    () => services.filter(s => isOver(s, now)).sort((a, b) => compareServices(b, a)).slice(0, 10),
+    [services, now],
   )
 
   const upcomingIds = useMemo(() => upcoming.map(s => s.id), [upcoming])

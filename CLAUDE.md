@@ -49,6 +49,8 @@ Implementuj UI **wiernie** (hi-fi). Zachowuj polskie copy dosłownie. Pliki w `r
 ### Po każdej zmianie
 Po wprowadzeniu zmian **zawsze pushuj od razu** (`git push origin main`), żeby GitHub Actions zbudował obraz, a serwer go pobrał (testy muszą przejść, inaczej wydania nie ma). Użytkownik chce widzieć zmiany na żywym URL bez ręcznego push.
 
+Zmianę, którą widać w aplikacji, dopisz do `src/lib/changelog.ts`: nowy wpis na górze z kolejnym numerem (2.6 → 2.7) i datą, zwykłym językiem. Użytkownicy czytają tę listę po dotknięciu wersji w Ustawieniach.
+
 **NIE sprawdzaj, czy GitHub Actions przeszedł i czy deploy wszedł na żywy URL.** Nie odpytuj `gh run`, nie pobieraj produkcyjnego URL-a, nie czekaj w pętli. To działa praktycznie zawsze, tylko trwa — a czekanie blokuje użytkownika. Zgłoś wyłącznie sytuację, w której **sam `git push` się nie udał**. Weryfikację działania na produkcji robi użytkownik.
 
 ### Baza i migracje
