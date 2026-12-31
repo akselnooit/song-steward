@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { decisionLabel, withoutProposals, withProposalsBack } from '../../src/lib/proposals.ts'
+import { decisionLabel, sortLyrics, withoutProposals, withProposalsBack } from '../../src/lib/proposals.ts'
 
 const song = (id: string, ...proposals: string[]) => ({ id, tag_proposals: proposals.map(p => ({ id: p })) })
 const songs = [song('a', 'a1', 'a2'), song('b', 'b1'), song('c', 'c1')]
@@ -27,4 +27,11 @@ test('propozycje: przycisk mówi, co się stanie', () => {
   assert.equal(decisionLabel(3, 1), 'Zatwierdź 3, odrzuć 1')
   assert.equal(decisionLabel(0, 1), 'Odrzuć')
   assert.equal(decisionLabel(0, 3), 'Odrzuć wszystko')
+})
+
+test('teksty pieśni: porządkuje języki bez zmieniania wejściowej tablicy', () => {
+  const input = ['nl', 'en', 'pl', 'de', 'no', 'sv'].map(language => ({ language, body: language }))
+  const sorted = sortLyrics(input)
+  assert.deepEqual(sorted.map(l => l.language), ['pl', 'no', 'en', 'de', 'nl', 'sv'])
+  assert.deepEqual(input.map(l => l.language), ['nl', 'en', 'pl', 'de', 'no', 'sv'])
 })

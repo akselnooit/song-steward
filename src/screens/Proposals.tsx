@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { ArrowLeft, Check, ChevronRight, Info, Sparkles } from 'lucide-react'
+import { ArrowLeft, Check, ChevronDown, ChevronRight, ChevronUp, FileText, Info, Sparkles } from 'lucide-react'
 import { HRow, Sheet } from '../components/ui'
 import { TagInfoSheet } from '../components/TagInfo'
 import { UndoToast, useUndoToast } from '../components/UndoToast'
 import { useSongOverlay } from '../contexts/SongOverlayContext'
 import {
-  useDecideProposals, useProposalSongs, useReopenProposals,
+  useDecideProposals, useProposalSongs, useReopenProposals, useSongLyrics,
   type Decision, type ProposalSong, type TagProposal,
 } from '../lib/queries'
 import { decisionLabel } from '../lib/proposals'
@@ -16,6 +16,46 @@ const PAGE = 20
 
 const decisionOn = (song: ProposalSong, p: TagProposal, accept: boolean): Decision =>
   ({ id: p.id, song_id: song.id, tag_id: p.tag_id, action: p.action, accept })
+
+function SongLyricsPreview({ songId }: { songId: string }) {
+  const [open, setOpen] = useState(false)
+  const [selectedLang, setSelectedLang] = useState<string | null>(null)
+  const { data: lyrics = [], isPending, isError } = useSongLyrics(songId, open)
+  const active = lyrics.find(l => l.language === selectedLang) ?? lyrics[0]
+
+  return (
+    <div>
+      <button type="button" className="prop-lyrics-toggle" aria-expanded={open} onClick={() => setOpen(v => !v)}>
+        <FileText size={16} strokeWidth={1.7} />
+        <span style={{ flex: 1 }}>{open ? 'Ukryj tekst pieśni' : 'Pokaż tekst pieśni'}</span>
+        {open ? <ChevronUp size={17} strokeWidth={1.7} /> : <ChevronDown size={17} strokeWidth={1.7} />}
+      </button>
+      {open && (
+        <div className="prop-lyrics-box">
+          {isPending && <span className="count-line">Ładowanie tekstu…</span>}
+          {!isPending && isError && <span className="count-line">Nie udało się wczytać tekstu.</span>}
+          {!isPending && !isError && lyrics.length === 0 && <span className="count-line">Brak tekstu w bazie.</span>}
+          {!isPending && !isError && active && (
+            <>
+              {lyrics.length > 1 && (
+                <div className="prop-lyrics-langs">
+                  {lyrics.map(l => (
+                    <button key={l.language} type="button"
+                      className={`tag${active.language === l.language ? ' include' : ''}`}
+                      onClick={() => setSelectedLang(l.language)}>
+                      {l.language.toUpperCase()}
+                    </button>
+                  ))}
+                </div>
+              )}
+              <pre className="prop-lyrics-body" lang={active.language}>{active.body}</pre>
+            </>
+          )}
+        </div>
+      )}
+    </div>
+  )
+}
 
 function ProposalCard({ song, onDecide, onOpen, onInfo }: {
   song: ProposalSong
@@ -77,6 +117,8 @@ function ProposalCard({ song, onDecide, onOpen, onInfo }: {
           </div>
         )
       })}
+
+      <SongLyricsPreview songId={song.id} />
 
       <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
         {proposals.length > 1 && (

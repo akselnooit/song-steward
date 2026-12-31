@@ -1,6 +1,6 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tanstack/react-query'
 import { db } from '../db'
-import { withoutProposals, withProposalsBack } from '../proposals'
+import { sortLyrics, withoutProposals, withProposalsBack, type SongLyric } from '../proposals'
 import { compareSongs } from '../utils'
 import { qk } from './keys'
 import { quietRetry } from './writes'
@@ -134,3 +134,20 @@ export const useReopenProposals = () => useProposalWrite<{ decisions: Decision[]
   undo: true,
   write: ({ decisions }) => db.rpc('reopen_tag_proposals', { p_ids: decisions.map(d => d.id) }),
 })
+
+/** Tymczasowy pełny tekst pieśni na czas przeglądu propozycji AI. */
+export function useSongLyrics(songId: string, enabled: boolean) {
+  return useQuery({
+    queryKey: qk.songLyrics(songId),
+    enabled,
+    queryFn: async () => {
+      const { data, error } = await db
+        .from('song_lyrics')
+        .select('language, body')
+        .eq('song_id', songId)
+      if (error) throw error
+      return sortLyrics((data ?? []) as SongLyric[])
+    },
+    staleTime: 1000 * 60 * 30,
+  })
+}

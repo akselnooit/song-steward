@@ -28,3 +28,19 @@ export function decisionLabel(accepted: number, rejected: number): string {
   if (rejected === 0) return accepted === 1 ? 'Zatwierdź' : `Zatwierdź wszystko (${accepted})`
   return `Zatwierdź ${accepted}, odrzuć ${rejected}`
 }
+
+export interface SongLyric {
+  language: string
+  body: string
+}
+
+const LYRIC_LANG_ORDER = ['pl', 'no', 'en', 'de', 'nl']
+
+/** Porządkuje języki tekstu: najpierw polski, norweski, angielski, niemiecki, niderlandzki, potem reszta alfabetycznie. */
+export function sortLyrics(rows: SongLyric[]): SongLyric[] {
+  const rank = (lang: string) => {
+    const i = LYRIC_LANG_ORDER.indexOf(lang)
+    return i === -1 ? LYRIC_LANG_ORDER.length : i
+  }
+  return [...rows].sort((a, b) => rank(a.language) - rank(b.language) || a.language.localeCompare(b.language))
+}
