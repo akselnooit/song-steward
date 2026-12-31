@@ -1,11 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
-import { Heart, Mail, Copy, Check, Play, RotateCcw, Trophy, Volume2, Gamepad2 } from 'lucide-react'
+import { Play, RotateCcw, Trophy, Volume2, Gamepad2 } from 'lucide-react'
 import { Sheet } from './ui'
-
-const MAIL = 'akselon@gmail.com'
-const MAILTO = `mailto:${MAIL}`
-  + `?subject=${encodeURIComponent('Song Steward Premium — proszę o kontakt')}`
-  + `&body=${encodeURIComponent('Cześć! Interesuje mnie Song Steward Premium — proszę o kontakt.')}`
 
 // ── Echo melodii — mini-gra „powtórz to, co usłyszysz" ───────────
 // Cztery pola w pentatonice (C-D-E-G): każda kombinacja brzmi zgodnie,
@@ -235,7 +230,7 @@ function EchoGame() {
 
 // ── Gra jako osobny arkusz, otwierany dopiero na życzenie ────────
 
-function EchoGameSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function EchoGameSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   return (
     <Sheet open={open} onClose={onClose}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 14 }}>
@@ -246,65 +241,5 @@ function EchoGameSheet({ open, onClose }: { open: boolean; onClose: () => void }
       </div>
       <EchoGame />
     </Sheet>
-  )
-}
-
-// ── Ekran podziękowania po kliknięciu „Wykup Premium" ────────────
-
-export function PremiumThanks() {
-  const [copied, setCopied] = useState(false)
-  const [gameOpen, setGameOpen] = useState(false)
-
-  useEffect(() => {
-    if (!copied) return
-    const t = setTimeout(() => setCopied(false), 1800)
-    return () => clearTimeout(t)
-  }, [copied])
-
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(MAIL)
-      setCopied(true)
-    } catch {
-      setCopied(false)
-    }
-  }
-
-  return (
-    <div>
-      <div style={{ display: 'grid', placeItems: 'center', textAlign: 'center', marginBottom: 18 }}>
-        <span className="thanks-badge">
-          <Heart size={24} strokeWidth={2} />
-        </span>
-        <h2 className="t-title" style={{ fontSize: 22, margin: '14px 0 0' }}>Dziękujemy!</h2>
-        <p style={{ fontSize: 13.5, color: 'var(--text-2)', lineHeight: 1.5, margin: '8px 0 0', maxWidth: 320 }}>
-          Premium jeszcze nie istnieje — na razie badamy, czy jest zainteresowanie.
-          Twoje kliknięcie właśnie nam powiedziało, że ktoś docenia to, co tu budujemy.
-          To dla nas naprawdę dużo.
-        </p>
-      </div>
-
-      <div className="card" style={{ padding: 16, marginBottom: 20, background: 'var(--accent-soft)', border: '1px solid var(--accent-bd)' }}>
-        <div style={{ fontSize: 13.5, color: 'var(--text)', lineHeight: 1.5, marginBottom: 12 }}>
-          Chcesz być na początku kolejki? Napisz na <b>{MAIL}</b> i poproś o kontakt —
-          odezwiemy się, gdy Premium będzie gotowe.
-        </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <a className="btn btn-primary" href={MAILTO} style={{ flex: 1, minHeight: 48, textDecoration: 'none' }}>
-            <Mail size={16} strokeWidth={2} /> Napisz do nas
-          </a>
-          <button className="btn btn-ghost" onClick={copy} style={{ minHeight: 48, padding: '0 16px' }}>
-            {copied ? <Check size={16} strokeWidth={2} /> : <Copy size={16} strokeWidth={2} />}
-            {copied ? 'Skopiowano' : 'Kopiuj'}
-          </button>
-        </div>
-      </div>
-
-      <button className="btn btn-ghost btn-block" onClick={() => setGameOpen(true)}>
-        <Gamepad2 size={17} strokeWidth={1.9} /> A w ramach podziękowania — mała gra
-      </button>
-
-      <EchoGameSheet open={gameOpen} onClose={() => setGameOpen(false)} />
-    </div>
   )
 }

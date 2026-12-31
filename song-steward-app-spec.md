@@ -205,7 +205,7 @@ song-steward/
 │   ├── index.css             # Tokeny designu (OKLCH), motywy, style bazowe
 │   ├── screens/              # Dashboard, Songs, Services, Live, Settings, Moderation, Login, Invite, Users, Connect, Connections…
 │   ├── components/           # Layout, TabBar, SongOverlay, ServiceForm, NewServiceSheet, NotesEditor,
-│   │   │                     # UpdateBanner, SyncIndicator, PremiumThanks, ProtectedRoute…
+│   │   │                     # UpdateBanner, SyncIndicator, EchoGame, ProtectedRoute…
 │   │   └── ui/               # TagPill, SongCard, Sheet, LocationChip, TimePicker, Scrubber…
 │   ├── contexts/             # SongOverlayContext (globalny podgląd pieśni)
 │   ├── hooks/                # useLongPress, useLocationFilter, useTheme, useWakeLock,
@@ -340,11 +340,11 @@ song-steward/
 ### 5.7 Ustawienia (`/settings`)
 
 **Zakładka „Zarządzanie”:**
-- Baner „Song Steward Premium” — makieta oferty (bez płatności), po kliknięciu podziękowanie i mini-gra „Echo melodii” (rekord w `ss-echo-best`).
 - Wejście do „Panelu moderacji” z licznikiem.
 - Tylko administrator widzi wejścia „Użytkownicy” i „Refreny” oraz kopie zapasowe.
 - **„Słowniki danych”** — dodawanie, zmiana nazwy i usuwanie: lokalizacje, kategorie nabożeństw, prowadzący muzykę, tagi. Zbiory pieśni i kategorie tagów tylko do odczytu. Usunięcie zawsze pyta i mówi, ilu pieśni lub nabożeństw dotyczy; lokalizacji i kategorii w użyciu nie da się usunąć.
 - „Twoje konto”: sposoby logowania i wejście „Asystenci AI” (§5.10).
+- „Echo melodii” — mini-gra „powtórz, co słyszysz” (rekord w `ss-echo-best`).
 - „Wyloguj się”.
 
 **Zakładka „Preferencje”:**

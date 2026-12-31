@@ -758,23 +758,9 @@ input[type="date"].field { -webkit-appearance: none; appearance: none; }
 }
 
 /* ============================================================
-   PREMIUM — podziękowanie + mini-gra „Echo melodii"
+   Mini-gra „Echo melodii"
    Wszystko na tokenach, więc oba motywy działają same z siebie.
    ============================================================ */
-
-/* serduszko z pulsującymi pierścieniami */
-.thanks-badge {
-  width: 56px; height: 56px; border-radius: var(--r-pill);
-  display: grid; place-items: center;
-  background: var(--accent); color: var(--accent-contrast);
-  animation: thanks-pop 520ms cubic-bezier(0.2, 1.5, 0.4, 1), thanks-ring 1.9s ease-out 3;
-}
-@keyframes thanks-pop { from { transform: scale(0.4); opacity: 0; } }
-@keyframes thanks-ring {
-  0%   { box-shadow: 0 0 0 0 var(--accent-bd); }
-  70%  { box-shadow: 0 0 0 20px transparent; }
-  100% { box-shadow: 0 0 0 0 transparent; }
-}
 
 .echo-best {
   display: inline-flex; align-items: center; gap: 5px; flex-shrink: 0;
@@ -852,7 +838,7 @@ input[type="date"].field { -webkit-appearance: none; appearance: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .thanks-badge, .echo-shake, .echo-bump, .echo-record { animation: none; }
+  .echo-shake, .echo-bump, .echo-record { animation: none; }
   .echo-burst { display: none; }
   .echo-pad, .echo-dot { transition: none; }
 }
