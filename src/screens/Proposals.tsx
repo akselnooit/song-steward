@@ -146,7 +146,7 @@ export function Proposals() {
   const [tagId, setTagId] = useState<string | null>(null)
   const [limit, setLimit] = useState(PAGE)
   const [info, setInfo] = useState<TagProposal | null>(null)
-  const [confirmAll, setConfirmAll] = useState(false)
+  const [confirmTag, setConfirmTag] = useState<string | null>(null)
   const [last, showLast] = useUndoToast()
 
   const byTag = useMemo(() => {
@@ -209,14 +209,15 @@ export function Proposals() {
           </div>
         )}
         {total > 1 && (
-          <>
-            <p style={{ fontSize: 14, lineHeight: 1.5, color: 'var(--text-2)', margin: '0 2px 12px' }}>
-              Propozycje już działają w wyszukiwarce. Odznacz to, z czym się nie zgadzasz, i zatwierdź.
-            </p>
-            <button className="btn btn-ghost btn-block" style={{ marginBottom: 14 }} onClick={() => setConfirmAll(true)}>
-              <Check size={18} strokeWidth={1.9} /> Zatwierdź {active ? `cały „${byTag.find(([id]) => id === active)?.[1].name}”` : 'wszystkie pieśni'} ({total})
-            </button>
-          </>
+          <p style={{ fontSize: 14, lineHeight: 1.5, color: 'var(--text-2)', margin: '0 2px 12px' }}>
+            Propozycje już działają w wyszukiwarce. Odznacz to, z czym się nie zgadzasz, i zatwierdź.
+          </p>
+        )}
+        {/* Hurtem tylko w obrębie jednego tagu: całej kolejki nie da się zatwierdzić przypadkiem. */}
+        {active && total > 1 && (
+          <button className="btn btn-ghost btn-block" style={{ marginBottom: 14 }} onClick={() => setConfirmTag(active)}>
+            <Check size={18} strokeWidth={1.9} /> Zatwierdź cały „{byTag.find(([id]) => id === active)?.[1].name}” ({total})
+          </button>
         )}
         {shown.slice(0, limit).map(s => (
           <ProposalCard key={`${s.id}:${active}`} song={s} onInfo={setInfo}
@@ -230,15 +231,15 @@ export function Proposals() {
 
       <TagInfoSheet tagId={info?.tag_id ?? null} proposal={info} onClose={() => setInfo(null)} />
 
-      <Sheet open={confirmAll} onClose={() => setConfirmAll(false)}>
+      <Sheet open={!!active && confirmTag === active} onClose={() => setConfirmTag(null)}>
         <h2 className="t-title" style={{ fontSize: 20, margin: '0 0 10px' }}>Zatwierdzić {total} zmian?</h2>
         <p style={{ color: 'var(--text-2)', fontSize: 15, lineHeight: 1.5, margin: '0 0 22px' }}>
           Dotyczy to {shown.length} pieśni. Zaraz potem możesz to jeszcze cofnąć jednym przyciskiem.
         </p>
         <div style={{ display: 'flex', gap: 10 }}>
-          <button className="btn btn-ghost" style={{ flex: 1 }} onClick={() => setConfirmAll(false)}>Anuluj</button>
+          <button className="btn btn-ghost" style={{ flex: 1 }} onClick={() => setConfirmTag(null)}>Anuluj</button>
           <button className="btn btn-primary" style={{ flex: 1 }} onClick={() => {
-            setConfirmAll(false)
+            setConfirmTag(null)
             save(`${total} zmian`, shown.flatMap(s => s.tag_proposals.map(p => decisionOn(s, p, true))))
           }}><Sparkles size={17} strokeWidth={1.9} /> Zatwierdź</button>
         </div>

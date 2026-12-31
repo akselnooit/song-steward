@@ -322,7 +322,7 @@ song-steward/
 
 - Wejście z pulpitu i z Ustawień, widoczne tylko, gdy coś czeka.
 - Karta pieśni: zbiór, numer, tytuł, autor, obecne tagi i propozycje, każda z powodem. Wszystko jest wstępnie zaznaczone; dotknięcie odznacza, a przycisk mówi, co się stanie („Zatwierdź 3, odrzuć 1”).
-- Pasek tagów zawęża przegląd do jednego tagu, wtedy decyzja dotyczy tylko jego. „Zatwierdź wszystkie” działa na to, co widać. Ostatnią decyzję można cofnąć.
+- Pasek tagów zawęża przegląd do jednego tagu, wtedy decyzja dotyczy tylko jego. Hurtem można zatwierdzić tylko propozycje wybranego tagu, nigdy całą kolejkę naraz. Ostatnią decyzję można cofnąć.
 - Do czasu decyzji propozycje działają w filtrach, a w podglądzie pieśni mają kolor AI.
 
 ### 5.6 SongOverlay
