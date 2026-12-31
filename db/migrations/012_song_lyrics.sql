@@ -2,7 +2,7 @@
 CREATE TABLE public.song_lyrics (
   song_id    UUID NOT NULL REFERENCES public.songs(id) ON DELETE CASCADE,
   language   TEXT NOT NULL CHECK (language ~ '^[a-z]{2}$'),
-  body       TEXT NOT NULL CHECK (char_length(btrim(body)) > 0),
+  body       TEXT NOT NULL CHECK (body ~ '\S'),
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   PRIMARY KEY (song_id, language)
 );
